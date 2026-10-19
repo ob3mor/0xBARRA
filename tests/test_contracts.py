@@ -124,6 +124,11 @@ class InfrastructureGuardrails(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_compose(self.config)
 
+    def test_nonroot_host_secret_mount_is_rejected(self):
+        self.config["services"]["kibana"]["secrets"] = ["kibana_password"]
+        with self.assertRaises(ValueError):
+            validate_compose(self.config)
+
     def test_dependency_graph_and_invalid_references(self):
         tasks = json.loads((ROOT / "docs/tasks.json").read_text())
         validate_tasks(tasks)

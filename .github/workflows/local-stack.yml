@@ -38,6 +38,9 @@ jobs:
       - name: Show non-secret service states
         if: always()
         run: docker compose --env-file infra/local/.env -f infra/local/compose.yaml ps -a
+      - name: Redacted startup diagnostics
+        if: failure()
+        run: python scripts/diagnose_local.py
       - name: Destroy disposable runner lab
         if: always()
         run: docker compose --env-file infra/local/.env -f infra/local/compose.yaml down -v --remove-orphans
