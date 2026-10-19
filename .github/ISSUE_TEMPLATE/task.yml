@@ -1,0 +1,24 @@
+name: Implementation task
+description: Track a scoped task linked to its Trello card
+title: 'CS-NN: '
+body:
+  - type: input
+    id: card
+    attributes:
+      label: Trello card URL
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Problem, dependencies and acceptance criteria
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Actual evidence and NOT RUN checks
+  - type: textarea
+    id: rollback
+    attributes:
+      label: Policy safety and rollback

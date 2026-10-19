@@ -1,0 +1,13 @@
+{
+  "test_id": "T01",
+  "status": "NOT RUN",
+  "environment": "not recorded",
+  "commit": "not recorded",
+  "command": "not executed",
+  "expected": "define per matrix",
+  "actual": null,
+  "synthetic": false,
+  "evidence": [],
+  "reviewer": null,
+  "limitations": ["Template only; no live validation claimed"]
+}
