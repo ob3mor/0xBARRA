@@ -55,6 +55,13 @@ def validate_compose(config):
     for definition in config["secrets"].values():
         if not definition["file"].startswith("./secrets/"):
             raise ValueError("Secret outside local secret directory")
+    for name in ("elasticsearch", "credentials", "kibana"):
+        if services[name].get("secrets"):
+            raise ValueError("Non-root consumers must use staged runtime secrets, not host file mounts")
+        if "runtime_secrets:/run/commandshield-secrets:ro" not in services[name]["volumes"]:
+            raise ValueError("Missing read-only runtime secret volume")
+    if services["certificates"].get("user") != "0":
+        raise ValueError("Secret staging requires root in the isolated setup container")
 
 
 def scan_tracked_files():

@@ -18,7 +18,7 @@ docker compose --env-file infra/local/.env -f infra/local/compose.yaml ps
 python scripts/smoke_local.py
 ```
 
-Initialization generates unique hexadecimal secrets and protects the local secret directory with current-user/SYSTEM ACLs on Windows or 0700/0600 on POSIX. It preserves existing secrets and .env. Local Compose secrets are file mounts, not an encrypted external vault. Do not share or commit them.
+Initialization generates unique hexadecimal secrets and protects the local secret directory with current-user/SYSTEM ACLs on Windows or 0700/0600 on POSIX. It preserves existing secrets and .env. Local Compose secrets are file mounts, not an encrypted external vault. The isolated root setup copies them into a separate named runtime volume with root:0 ownership, 0750 directory and 0640 file permissions. Non-root application containers use read-only access through their existing group 0. Host permissions are not widened. Do not share or commit secrets. Retain the runtime volume only as part of this trusted local lab and protect it with the same care as other secret backups.
 
 The setup service generates the local CA and leaf certificates inside a named Docker volume. The smoke script exports only the public CA into ignored infra/local/certs/ca.crt, validates certificate hostnames and TLS, checks unauthenticated Elasticsearch is rejected, verifies active Basic licensing, cluster health and Kibana availability, then indexes/searches a synthetic marker. Cleanup deletes only its uniquely named commandshield-smoke-* index. It never tests Windows prevention or live detection rules.
 

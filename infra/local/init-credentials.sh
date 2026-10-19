@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-elastic_password=$(cat /run/secrets/elastic_password)
-kibana_password=$(cat /run/secrets/kibana_password)
+elastic_password=$(cat /run/commandshield-secrets/elastic_password)
+kibana_password=$(cat /run/commandshield-secrets/kibana_password)
 # Generated credentials contain only hexadecimal characters; refuse unsafe edits.
 [[ "$elastic_password" =~ ^[a-f0-9]{64}$ ]]
 [[ "$kibana_password" =~ ^[a-f0-9]{64}$ ]]

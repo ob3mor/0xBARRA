@@ -30,7 +30,7 @@ For a separate Windows VM, use an existing authorized SSH endpoint or equivalent
 
 ## Services and persistence
 
-The certificates setup container has no network and creates a local CA plus distinct Elasticsearch/Kibana leaf keys in a named volume. Private keys remain in that volume. Elasticsearch forces Basic licensing and authenticated HTTPS. A bounded initialization container configures kibana_system from local file secrets. Kibana reads credentials and stable encryption keys from file secrets at startup. Named volumes persist Elasticsearch and Kibana data. Setup is idempotent; it refuses partial certificate state rather than silently rotating trust.
+The certificates setup container has no network and creates a local CA plus distinct Elasticsearch/Kibana leaf keys in a named volume. Private keys remain in that volume. The same isolated root setup stages private host secrets into a separate runtime volume owned by root:0 with 0750 directories and 0640 files; application containers mount it read-only and use their existing group 0 access. Elasticsearch forces Basic licensing and authenticated HTTPS. A bounded initialization container configures kibana_system. Kibana imports sensitive settings through its keystore, avoiding Docker's environment-to-command-line translation for passwords and encryption keys. Named volumes persist Elasticsearch and Kibana data. Setup is idempotent; it refuses partial certificate state rather than silently rotating trust.
 
 Passwords are generated on the host into ignored files before startup. Re-running initialization never rotates them. Replacing an elastic password file does not change a password already stored in Elasticsearch. See the recovery runbook before changing credentials or deleting volumes.
 

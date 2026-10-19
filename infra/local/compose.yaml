@@ -6,8 +6,15 @@ services:
     user: "0"
     network_mode: none
     command: ["bash", "/opt/commandshield/init-certs.sh"]
+    secrets:
+      - elastic_password
+      - kibana_password
+      - security_key
+      - saved_objects_key
+      - reporting_key
     volumes:
       - certs:/certs
+      - runtime_secrets:/runtime-secrets
       - ./init-certs.sh:/opt/commandshield/init-certs.sh:ro
       - ./instances.yml:/opt/commandshield/instances.yml:ro
     restart: "no"
@@ -33,21 +40,20 @@ services:
       xpack.security.transport.ssl.key: certs/elasticsearch/elasticsearch.key
       xpack.security.transport.ssl.certificate: certs/elasticsearch/elasticsearch.crt
       xpack.security.transport.ssl.certificate_authorities: certs/ca/ca.crt
-      ELASTIC_PASSWORD_FILE: /run/secrets/elastic_password
+      ELASTIC_PASSWORD_FILE: /run/commandshield-secrets/elastic_password
       ES_JAVA_OPTS: -Xms1g -Xmx1g
-    secrets:
-      - elastic_password
     ports:
       - "127.0.0.1:9200:9200"
     volumes:
       - esdata:/usr/share/elasticsearch/data
       - certs:/usr/share/elasticsearch/config/certs:ro
+      - runtime_secrets:/run/commandshield-secrets:ro
     mem_limit: ${ES_MEM_LIMIT:-2g}
     healthcheck:
-      test: ["CMD-SHELL", "curl --silent --fail --cacert config/certs/ca/ca.crt -u \"elastic:$$(cat /run/secrets/elastic_password)\" https://localhost:9200/_cluster/health?wait_for_status=yellow >/dev/null"]
+      test: ["CMD-SHELL", "curl --silent --fail --cacert config/certs/ca/ca.crt -u \"elastic:$$(cat /run/commandshield-secrets/elastic_password)\" 'https://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null"]
       interval: 10s
       timeout: 10s
-      retries: 60
+      retries: 30
     restart: unless-stopped
 
   credentials:
@@ -56,11 +62,9 @@ services:
       elasticsearch:
         condition: service_healthy
     command: ["bash", "/opt/commandshield/init-credentials.sh"]
-    secrets:
-      - elastic_password
-      - kibana_password
     volumes:
       - certs:/usr/share/elasticsearch/config/certs:ro
+      - runtime_secrets:/run/commandshield-secrets:ro
       - ./init-credentials.sh:/opt/commandshield/init-credentials.sh:ro
     restart: "no"
 
@@ -81,13 +85,9 @@ services:
       TELEMETRY_ENABLED: "false"
       XPACK_FLEET_AGENTS_ENABLED: "false"
       NODE_OPTIONS: --max-old-space-size=1024
-    secrets:
-      - kibana_password
-      - security_key
-      - saved_objects_key
-      - reporting_key
     volumes:
       - certs:/usr/share/kibana/config/certs:ro
+      - runtime_secrets:/run/commandshield-secrets:ro
       - kibanadata:/usr/share/kibana/data
       - ./start-kibana.sh:/opt/commandshield/start-kibana.sh:ro
     ports:
@@ -102,6 +102,7 @@ services:
 
 volumes:
   certs:
+  runtime_secrets:
   esdata:
   kibanadata:
 
