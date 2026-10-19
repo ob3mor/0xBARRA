@@ -13,6 +13,12 @@ The previous /mnt/data/commandshield-starter.zip is unavailable on this Windows 
 - `python scripts/validate_repository.py`: static Compose guardrails, dependency graph and limited tracked-file credential-pattern checks passed.
 - `git diff --check`: passed at publication preparation.
 
+## GitHub static validation
+
+Bootstrap commit: 8c018d773a478c6ddcd5e5052a0a5da3d5930a96. The actual [Validate run](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39248306383) completed successfully on Linux and Windows, including Compose configuration and shell syntax checks on Linux.
+
+Branch-protection read returned HTTP 403: "Upgrade to GitHub Pro or make this repository public to enable this feature." The repository remains private. Review/merge policy is documented, but enforced branch protection is unavailable under the observed plan; it is not claimed as enabled.
+
 ## Separate checks still required
 
 Docker is not installed on the current Windows host, so local Compose rendering, container startup, TLS/auth/license checks, Kibana availability and index/search smoke were NOT RUN here. The GitHub Actions result must be linked separately when observed; the workflow file itself is not proof of a successful run.
