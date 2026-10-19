@@ -1,6 +1,13 @@
 name: Local stack smoke
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'infra/local/**'
+      - 'scripts/smoke_local.py'
+      - 'scripts/init_local.py'
+      - '.github/workflows/local-stack.yml'
 
 permissions:
   contents: read
