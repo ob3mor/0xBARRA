@@ -54,8 +54,16 @@ def alert_fixture_ids(client, source, source_index, alert_index, depth=0):
     if isinstance(direct,str):return {direct}
     if depth>=3:raise ValueError('Alert ancestry exceeded the reviewed depth')
     ancestors=field(source,'kibana.alert.ancestors')
-    if not isinstance(ancestors,list) or not ancestors or len(ancestors)>100:
-        raise ValueError('Alert has no bounded source ancestry')
+    if not isinstance(ancestors,list) or not ancestors:
+        group=field(source,'kibana.alert.group.id')
+        if not isinstance(group,str):raise ValueError('Sequence summary has neither source ancestry nor a group ID')
+        result=client.request('/'+alert_index+'/_search','POST',{'size':100,'query':{'bool':{'filter':[
+            {'term':{'kibana.alert.group.id':group}},{'exists':{'field':'kibana.alert.building_block_type'}}]}},
+            '_source':['commandshield.fixture_id','kibana.alert.ancestors']})
+        hits=result['hits']['hits']
+        if not hits or len(hits)>=100:raise ValueError('Sequence group has no bounded building-block evidence')
+        return set().union(*(alert_fixture_ids(client,hit['_source'],source_index,alert_index,depth+1) for hit in hits))
+    if len(ancestors)>100:raise ValueError('Sequence source ancestry exceeds the bounded size')
     fixtures=set()
     for ancestor in ancestors:
         index=ancestor.get('index')
@@ -86,7 +94,7 @@ def scheduled_rules(client, index, space, output):
             for rule_id, object_id, fixture in created:
                 result = client.request(f'/{alert_index}/_search', 'POST', {'size':100, 'query':{'bool':{'filter':[{'term':{'kibana.alert.rule.rule_id':rule_id}}],
                                          'must_not':[{'exists':{'field':'kibana.alert.building_block_type'}}]}},
-                                         '_source':['commandshield.fixture_id','kibana.alert.rule.rule_id','kibana.alert.ancestors','kibana.alert.severity']})
+                                         '_source':['commandshield.fixture_id','kibana.alert.rule.rule_id','kibana.alert.ancestors','kibana.alert.group.id','kibana.alert.severity']})
                 hits = result['hits']['hits']
                 if hits:
                     ids=set().union(*(alert_fixture_ids(client,hit['_source'],index,alert_index) for hit in hits))
@@ -198,7 +206,8 @@ def main():
             return value
         except Exception as error:
             failed_stages.append(name)
-            report['checks'][name]={'status':'FAIL','error_type':type(error).__name__,'http_status':getattr(error,'status',None)}
+            report['checks'][name]={'status':'FAIL','error_type':type(error).__name__,'http_status':getattr(error,'status',None),
+                'reason':str(error) if type(error) is ValueError else None}
             print(json.dumps({'check':name,**report['checks'][name]}),flush=True)
             return None
     try:
