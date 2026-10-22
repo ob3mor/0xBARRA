@@ -10,6 +10,7 @@ CHANNELS = {
     "1": "Microsoft-Windows-Sysmon/Operational",
     "1121": "Microsoft-Windows-Windows Defender/Operational",
     "1122": "Microsoft-Windows-Windows Defender/Operational",
+    "7045": "System",
 }
 
 
@@ -45,6 +46,10 @@ def validate_event(event):
         expected = "blocked" if code == "1121" else "audited"
         if value(event, "commandshield.policy_outcome") != expected:
             raise ValueError("ASR audit/block semantics mismatch")
+    if code == "7045":
+        for field in ("service.name", "service.executable"):
+            if not isinstance(value(event, field), str) or not value(event, field):
+                raise ValueError(f"Missing service context: {field}")
     return event
 
 
