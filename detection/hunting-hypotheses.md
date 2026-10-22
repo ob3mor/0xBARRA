@@ -35,3 +35,7 @@ CS-17/18/19 must choose the actual endpoint dataset, check mappings with CS-16 a
 Source/event references: [Microsoft 4688 fields and command-line caveat](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4688), [Sysmon process and WMI registration events](https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon), [PowerShell Core event channel and logging](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_logging_windows), [Elastic ECS process fields](https://www.elastic.co/docs/reference/ecs/ecs-process).
 
 Additional context: [Microsoft service installation event 4697](https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-4697), [WMI tracing/provider context](https://learn.microsoft.com/en-us/windows/win32/wmisdk/tracing-wmi-activity). Event IDs are meaningful only with their provider/channel.
+
+## Extended research
+
+[Arwa’s CS-06 research notes](research/arwa-hunting-notes.md) preserve broader proposed KQL/provider coverage. They do not change the four implemented hypotheses or constitute runtime evidence.
