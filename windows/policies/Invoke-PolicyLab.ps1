@@ -1,0 +1,158 @@
+# Hager: CS-04/14/15/21/28. Real mutation only on a disposable hosted VM.
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$ConfirmIsolatedLab)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'LabSafety.psm1') -Force
+Assert-DisposableLab -ConfirmIsolatedLab:$ConfirmIsolatedLab
+$root = [IO.Path]::GetFullPath($OutputDirectory)
+if (Test-Path -LiteralPath $root) { throw 'A new policy output directory is required.' }
+New-Item -ItemType Directory -Path $root | Out-Null
+$private = New-Item -ItemType Directory -Path (Join-Path $root 'private')
+$safe = New-Item -ItemType Directory -Path (Join-Path $root 'redacted')
+$checks = [Collections.Generic.List[object]]::new()
+$events = [Collections.Generic.List[object]]::new()
+$baseline = Join-Path $private 'applocker-before.xml'
+$testUser = $null
+$originalService = $null
+$policyChanged = $false
+$asrBefore = @{}
+$asrChanged = [Collections.Generic.List[string]]::new()
+$ruleIds = @('d1e49aac-8f56-4280-b9ba-993a6d77406c','5beb7efe-fd9a-4556-801d-275e5ffc04cc')
+$start = Get-Date
+$stage = 'prerequisites'
+
+function Get-PolicyFingerprint([string]$Xml) {
+    $document = New-Object Xml.XmlDocument
+    $document.PreserveWhitespace = $false
+    $document.LoadXml($Xml)
+    $document.OuterXml
+}
+
+function Invoke-LabExecutable([string]$Path, [PSCredential]$Credential, [string]$Label) {
+    $stdout = Join-Path $private "$Label.out"
+    $stderr = Join-Path $private "$Label.err"
+    try {
+        $p = Start-Process -FilePath $Path -ArgumentList '/c echo COMMANDSHIELD_POLICY_MARKER' -Credential $Credential -WorkingDirectory $root -WindowStyle Hidden -PassThru -Wait -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+        return ($p.ExitCode -eq 0 -and (Test-Path $stdout) -and (Get-Content $stdout -Raw).Contains('COMMANDSHIELD_POLICY_MARKER'))
+    } catch [ComponentModel.Win32Exception] { return $false }
+}
+
+try {
+    # ASR remains audit-only. A missing/inactive Defender is NOT RUN, never a pass.
+    if (Get-Command Get-MpComputerStatus -ErrorAction SilentlyContinue) {
+        try {
+            $status = Get-MpComputerStatus
+            if (-not $status.AMServiceEnabled -or -not $status.AntivirusEnabled) { throw 'Defender inactive' }
+            $preference = Get-MpPreference
+            $ids = @($preference.AttackSurfaceReductionRules_Ids)
+            $actions = @($preference.AttackSurfaceReductionRules_Actions)
+            foreach ($id in $ruleIds) {
+                $index = [Array]::IndexOf($ids, $id)
+                $asrBefore[$id] = $(if ($index -ge 0) { [int]$actions[$index] } else { $null })
+            }
+            Write-LabJson $asrBefore (Join-Path $private 'asr-before.json')
+            foreach ($id in $ruleIds) {
+                Add-MpPreference -AttackSurfaceReductionRules_Ids $id -AttackSurfaceReductionRules_Actions AuditMode
+                $asrChanged.Add($id)
+            }
+            $current = Get-MpPreference
+            foreach ($id in $ruleIds) {
+                $index = [Array]::IndexOf(@($current.AttackSurfaceReductionRules_Ids), $id)
+                if ($index -lt 0 -or [int]$current.AttackSurfaceReductionRules_Actions[$index] -ne 2) { throw 'ASR Audit state not effective' }
+            }
+            $checks.Add(@{name='ASR per-rule Audit configuration';status='PASS';rule_ids=$ruleIds;limitation='No applicable ASR behavior/1122 event is claimed'})
+        } catch {
+            $checks.Add(@{name='ASR per-rule Audit configuration';status='NOT RUN';reason='Defender unavailable, inactive, or policy change not permitted';error_type=$_.Exception.GetType().Name})
+        }
+    } else { $checks.Add(@{name='ASR per-rule Audit configuration';status='NOT RUN';reason='Defender cmdlets unavailable'}) }
+
+    $stage = 'AppLocker baseline and service'
+    Import-Module AppLocker -ErrorAction Stop
+    $beforeXml = Get-AppLockerPolicy -Local -Xml
+    $beforeXml | Set-Content -LiteralPath $baseline -Encoding UTF8
+    $originalService = Get-Service AppIDSvc
+    $serviceWasRunning = $originalService.Status -eq 'Running'
+    Start-Service AppIDSvc
+    $name = 'csLab' + [Guid]::NewGuid().ToString('N').Substring(0,10)
+    $bytes = New-Object byte[] 32
+    $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+    $rng.GetBytes($bytes)
+    $password = ConvertTo-SecureString ('Cs!' + [BitConverter]::ToString($bytes).Replace('-','') + 'a1') -AsPlainText -Force
+    $stage = 'temporary standard account'
+    $testUser = New-LocalUser -Name $name -Password $password -AccountNeverExpires -Description 'Disposable CommandShield policy test'
+    $users = Get-LocalGroup -SID 'S-1-5-32-545'
+    Add-LocalGroupMember -Group $users.Name -Member $testUser
+    $credential = [PSCredential]::new("$env:COMPUTERNAME\$name", $password)
+    $exe = Join-Path $root 'COMMANDSHIELD_POLICY_TARGET.exe'
+    Copy-Item -LiteralPath "$env:SystemRoot\System32\cmd.exe" -Destination $exe
+    & icacls.exe $root /grant '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot grant test user read/execute access to its lab directory.' }
+    $escaped = [Security.SecurityElement]::Escape($exe)
+    $sid = $testUser.SID.Value
+    $allowId = [Guid]::NewGuid().ToString()
+    $denyId = [Guid]::NewGuid().ToString()
+    $audit = Join-Path $private 'applocker-audit.xml'
+    $policy = @"
+<AppLockerPolicy Version="1"><RuleCollection Type="Exe" EnforcementMode="AuditOnly">
+<FilePathRule Id="$allowId" Name="Lab allow control" Description="Disposable lab only" UserOrGroupSid="S-1-1-0" Action="Allow"><Conditions><FilePathCondition Path="*" /></Conditions></FilePathRule>
+<FilePathRule Id="$denyId" Name="CommandShield narrow test deny" Description="Only copied marker executable for temporary test SID" UserOrGroupSid="$sid" Action="Deny"><Conditions><FilePathCondition Path="$escaped" /></Conditions></FilePathRule>
+</RuleCollection></AppLockerPolicy>
+"@
+    $policy | Set-Content -LiteralPath $audit -Encoding UTF8
+    $stage = 'AuditOnly action and 8003 record'
+    Set-AppLockerPolicy -XmlPolicy $audit
+    $policyChanged = $true
+    Start-Sleep -Seconds 5
+    if (-not (Invoke-LabExecutable $exe $credential 'audit')) { throw 'AuditOnly unexpectedly denied the benign target or test account could not run it.' }
+    Start-Sleep -Seconds 3
+    $auditEvents = @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-AppLocker/EXE and DLL';Id=8003;StartTime=$start} -ErrorAction SilentlyContinue | Where-Object { $_.ToXml().Contains('COMMANDSHIELD_POLICY_TARGET') })
+    if (-not $auditEvents.Count) { throw 'AuditOnly action ran but no matching 8003 event was observed.' }
+    $checks.Add(@{name='AppLocker AuditOnly';status='PASS';allowed=$true;event_code='8003'})
+    $enforce = Join-Path $private 'applocker-enforce.xml'
+    $policy.Replace('EnforcementMode="AuditOnly"','EnforcementMode="Enabled"') | Set-Content -LiteralPath $enforce -Encoding UTF8
+    $stage = 'narrow enforcement, ordinary control and 8004 record'
+    Set-AppLockerPolicy -XmlPolicy $enforce
+    Start-Sleep -Seconds 5
+    if (Invoke-LabExecutable $exe $credential 'enforce') { throw 'Scoped target was not blocked.' }
+    if (-not (Invoke-LabExecutable "$env:SystemRoot\System32\cmd.exe" $credential 'allowed-control')) { throw 'Ordinary CMD control failed.' }
+    Start-Sleep -Seconds 3
+    $blockEvents = @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-AppLocker/EXE and DLL';Id=8004;StartTime=$start} -ErrorAction SilentlyContinue | Where-Object { $_.ToXml().Contains('COMMANDSHIELD_POLICY_TARGET') })
+    if (-not $blockEvents.Count) { throw 'Action failed but no corresponding 8004 policy block event was observed.' }
+    $checks.Add(@{name='Scoped AppLocker enforcement';status='PASS';blocked=$true;ordinary_cmd_allowed=$true;event_code='8004'})
+    foreach ($e in @($auditEvents) + @($blockEvents)) {
+        $events.Add(@{'@timestamp'=$e.TimeCreated.ToUniversalTime().ToString('o'); host=@{name='COMMANDSHIELD-LAB'};
+            event=@{kind='event';code=[string]$e.Id;category=@('process')}; winlog=@{channel='Microsoft-Windows-AppLocker/EXE and DLL';record_id=[string]$e.RecordId};
+            commandshield=@{synthetic=$false;origin='redacted-windows-lab-source';policy_outcome=$(if($e.Id -eq 8003){'audited'}else{'blocked'})}})
+    }
+} catch {
+    $checks.Add(@{name='AppLocker runtime';status='FAIL';stage=$stage;reason='An audit/enforcement/control or source-record requirement failed';error_type=$_.Exception.GetType().Name})
+} finally {
+    $restored = $false
+    try {
+        if ($policyChanged) {
+            Set-AppLockerPolicy -XmlPolicy $baseline
+            if ((Get-PolicyFingerprint (Get-AppLockerPolicy -Local -Xml)) -ne (Get-PolicyFingerprint $beforeXml)) { throw 'AppLocker baseline mismatch' }
+            if (-not (Invoke-LabExecutable $exe $credential 'restored')) { throw 'Restored target did not run' }
+        }
+        foreach ($id in $asrChanged) {
+            if ($null -eq $asrBefore[$id]) { Remove-MpPreference -AttackSurfaceReductionRules_Ids $id }
+            else { Add-MpPreference -AttackSurfaceReductionRules_Ids $id -AttackSurfaceReductionRules_Actions $asrBefore[$id] }
+            $current = Get-MpPreference
+            $index = [Array]::IndexOf(@($current.AttackSurfaceReductionRules_Ids), $id)
+            if ($null -eq $asrBefore[$id]) { if ($index -ge 0) { throw 'ASR removal did not restore original absence' } }
+            elseif ($index -lt 0 -or [int]$current.AttackSurfaceReductionRules_Actions[$index] -ne $asrBefore[$id]) { throw 'ASR original state mismatch' }
+        }
+        $restored = $true
+        $checks.Add(@{name='Exact policy rollback';status='PASS';applocker_restored=$policyChanged;asr_rules_restored=$asrChanged.Count;ordinary_target_allowed=$policyChanged})
+    } finally {
+        if ($null -ne $testUser) { Remove-LocalUser -SID $testUser.SID }
+        if ($null -ne $originalService -and -not $serviceWasRunning) { Stop-Service AppIDSvc -ErrorAction SilentlyContinue }
+        Write-LabJson @{checks=$checks.ToArray();synthetic=$false;rollback_verified=$restored;
+            limitations=@('Disposable hosted Windows VM only','Snapshot restore not available','ASR audit configuration is not proof of a behavior event or prevention')
+        } (Join-Path $safe 'policy-summary.json')
+        $events.ToArray() | ForEach-Object { $_ | ConvertTo-Json -Depth 12 -Compress } | Set-Content -LiteralPath (Join-Path $safe 'policy-events.ndjson') -Encoding UTF8
+    }
+}
+if (@($checks | Where-Object { $_.status -eq 'FAIL' }).Count) { throw 'Policy lab recorded a failure; see redacted summary.' }
+Write-Output 'PASS: narrow lab policy checks and baseline restoration. See explicit NOT RUN ASR limitations.'
