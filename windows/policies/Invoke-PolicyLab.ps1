@@ -1,10 +1,10 @@
 # Hager: CS-04/14/15/21/28. Real mutation only on a disposable hosted VM.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$ConfirmIsolatedLab)
+param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$ConfirmIsolatedLab, [string]$LabAttestation)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'LabSafety.psm1') -Force
-Assert-DisposableLab -ConfirmIsolatedLab:$ConfirmIsolatedLab
+Assert-DisposableLab -ConfirmIsolatedLab:$ConfirmIsolatedLab -LabAttestation $LabAttestation
 $root = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $root) { throw 'A new policy output directory is required.' }
 New-Item -ItemType Directory -Path $root | Out-Null
@@ -21,6 +21,8 @@ $asrChanged = [Collections.Generic.List[string]]::new()
 $ruleIds = @('d1e49aac-8f56-4280-b9ba-993a6d77406c','5beb7efe-fd9a-4556-801d-275e5ffc04cc')
 $start = Get-Date
 $stage = 'prerequisites'
+$channel = Get-WinEvent -ListLog 'Microsoft-Windows-AppLocker/EXE and DLL'
+$channelWasEnabled = $channel.IsEnabled
 
 function Get-PolicyFingerprint([string]$Xml) {
     $document = New-Object Xml.XmlDocument
@@ -35,7 +37,7 @@ function Invoke-LabExecutable([string]$Path, [PSCredential]$Credential, [string]
     try {
         $p = Start-Process -FilePath $Path -ArgumentList '/c echo COMMANDSHIELD_POLICY_MARKER' -Credential $Credential -WorkingDirectory $root -WindowStyle Hidden -PassThru -Wait -RedirectStandardOutput $stdout -RedirectStandardError $stderr
         return ($p.ExitCode -eq 0 -and (Test-Path $stdout) -and (Get-Content $stdout -Raw).Contains('COMMANDSHIELD_POLICY_MARKER'))
-    } catch [ComponentModel.Win32Exception] { return $false }
+    } catch { return $false }
 }
 
 try {
@@ -62,6 +64,19 @@ try {
                 if ($index -lt 0 -or [int]$current.AttackSurfaceReductionRules_Actions[$index] -ne 2) { throw 'ASR Audit state not effective' }
             }
             $checks.Add(@{name='ASR per-rule Audit configuration';status='PASS';rule_ids=$ruleIds;limitation='No applicable ASR behavior/1122 event is claimed'})
+            $attempt = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine='cmd.exe /c echo COMMANDSHIELD_ASR_BENIGN'}
+            Start-Sleep -Seconds 5
+            $asrEvents = @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Windows Defender/Operational';Id=1122;StartTime=$start} -ErrorAction SilentlyContinue | Where-Object {
+                $text=$_.ToXml(); @($ruleIds | Where-Object { $text -match $_ }).Count -gt 0
+            })
+            $checks.Add(@{name='ASR applicable benign WMI behavior';status=$(if($asrEvents.Count){'PASS'}else{'NOT RUN'});
+                audit_events=$asrEvents.Count; benign_process_create_return=[int]$attempt.ReturnValue;
+                limitation='No 1122 record means this behavioral audit is unproven, even when per-rule Audit state is configured'})
+            foreach ($e in $asrEvents) {
+                $events.Add(@{'@timestamp'=$e.TimeCreated.ToUniversalTime().ToString('o');host=@{name='COMMANDSHIELD-LAB'};
+                    event=@{kind='event';code='1122'};winlog=@{channel='Microsoft-Windows-Windows Defender/Operational';record_id=[string]$e.RecordId};
+                    commandshield=@{synthetic=$false;origin='redacted-windows-lab-source';policy_outcome='audited'}})
+            }
         } catch {
             $checks.Add(@{name='ASR per-rule Audit configuration';status='NOT RUN';reason='Defender unavailable, inactive, or policy change not permitted';error_type=$_.Exception.GetType().Name})
         }
@@ -74,6 +89,10 @@ try {
     $originalService = Get-Service AppIDSvc
     $serviceWasRunning = $originalService.Status -eq 'Running'
     Start-Service AppIDSvc
+    if (-not $channelWasEnabled) {
+        & wevtutil.exe sl 'Microsoft-Windows-AppLocker/EXE and DLL' /e:true
+        if ($LASTEXITCODE -ne 0) { throw 'Cannot enable AppLocker event channel.' }
+    }
     $name = 'csLab' + [Guid]::NewGuid().ToString('N').Substring(0,10)
     $bytes = New-Object byte[] 32
     $rng = [Security.Cryptography.RandomNumberGenerator]::Create()
@@ -105,11 +124,19 @@ try {
     $policyChanged = $true
     & gpupdate.exe /target:computer /force /wait:60 | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Group policy refresh failed after AuditOnly configuration.' }
-    Start-Sleep -Seconds 5
+    Start-Sleep -Seconds 30
     if (-not (Invoke-LabExecutable $exe $credential 'audit')) { throw 'AuditOnly unexpectedly denied the benign target or test account could not run it.' }
     Start-Sleep -Seconds 3
     $auditEvents = @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-AppLocker/EXE and DLL';Id=8003;StartTime=$start} -ErrorAction SilentlyContinue | Where-Object { $_.ToXml() -match 'COMMANDSHIELD_POLICY_TARGET' })
-    if (-not $auditEvents.Count) { throw 'AuditOnly action ran but no matching 8003 event was observed.' }
+    if (-not $auditEvents.Count) {
+        [xml]$effective = Get-AppLockerPolicy -Effective -Xml
+        $decisions = @(Test-AppLockerPolicy -XmlPolicy $audit -Path $exe -User $sid | ForEach-Object { [string]$_.PolicyDecision })
+        $logCounts = @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-AppLocker/EXE and DLL';StartTime=$start} -ErrorAction SilentlyContinue | Group-Object Id | ForEach-Object { @{event_code=$_.Name;count=$_.Count} })
+        Write-LabJson @{exe_modes=@($effective.AppLockerPolicy.RuleCollection | Where-Object {$_.Type -eq 'Exe'} | ForEach-Object {$_.EnforcementMode});
+            static_decisions=$decisions;service_state=[string](Get-Service AppIDSvc).Status;event_counts=$logCounts;
+            channel_initially_enabled=$channelWasEnabled} (Join-Path $safe 'applocker-diagnostic.json')
+        throw 'AuditOnly action ran but no matching 8003 event was observed.'
+    }
     $checks.Add(@{name='AppLocker AuditOnly';status='PASS';allowed=$true;event_code='8003'})
     $enforce = Join-Path $private 'applocker-enforce.xml'
     $policy.Replace('EnforcementMode="AuditOnly"','EnforcementMode="Enabled"') | Set-Content -LiteralPath $enforce -Encoding UTF8
@@ -136,6 +163,9 @@ try {
     try {
         if ($policyChanged) {
             Set-AppLockerPolicy -XmlPolicy $baseline
+            & gpupdate.exe /target:computer /force /wait:60 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw 'Group policy refresh failed during rollback.' }
+            Start-Sleep -Seconds 2
             if ((Get-PolicyFingerprint (Get-AppLockerPolicy -Local -Xml)) -ne (Get-PolicyFingerprint $beforeXml)) { throw 'AppLocker baseline mismatch' }
             if (-not (Invoke-LabExecutable $exe $credential 'restored')) { throw 'Restored target did not run' }
         }
@@ -152,6 +182,7 @@ try {
     } finally {
         if ($null -ne $testUser) { Remove-LocalUser -SID $testUser.SID }
         if ($null -ne $originalService -and -not $serviceWasRunning) { Stop-Service AppIDSvc -ErrorAction SilentlyContinue }
+        if (-not $channelWasEnabled) { & wevtutil.exe sl 'Microsoft-Windows-AppLocker/EXE and DLL' /e:false }
         Write-LabJson @{checks=$checks.ToArray();synthetic=$false;rollback_verified=$restored;
             limitations=@('Disposable hosted Windows VM only','Snapshot restore not available','ASR audit configuration is not proof of a behavior event or prevention')
         } (Join-Path $safe 'policy-summary.json')

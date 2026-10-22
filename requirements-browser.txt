@@ -1,0 +1,2 @@
+# Optional disposable-runner visual validation only; not needed for normal tooling.
+playwright==1.64.1

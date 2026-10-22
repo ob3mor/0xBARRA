@@ -2,10 +2,21 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 function Assert-DisposableLab {
-    param([switch]$ConfirmIsolatedLab)
+    param([switch]$ConfirmIsolatedLab, [string]$LabAttestation)
     if (-not $ConfirmIsolatedLab) { throw 'Explicit -ConfirmIsolatedLab is required.' }
-    if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
-        throw 'Automated policy mutation is restricted to disposable GitHub-hosted Windows runners. Use a separately reviewed VM procedure elsewhere.'
+    $hosted = $env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted' -and $env:RUNNER_OS -eq 'Windows'
+    if (-not $hosted) {
+        if (-not $LabAttestation) { throw 'A disposable hosted runner or explicit machine-bound isolated-VM attestation is required.' }
+        $attestation = Get-Content -LiteralPath $LabAttestation -Raw | ConvertFrom-Json
+        $machine = Get-CimInstance Win32_ComputerSystem
+        if ($machine.Model -notmatch 'Virtual|VMware|KVM|HVM|VirtualBox|QEMU|Bochs|Google Compute') { throw 'Refusing policy mutation on a non-VM system.' }
+        $guid = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography').MachineGuid
+        $hash = [Security.Cryptography.SHA256]::Create()
+        $binding = [BitConverter]::ToString($hash.ComputeHash([Text.Encoding]::UTF8.GetBytes($guid))).Replace('-','').ToLowerInvariant()
+        if ($attestation.isolated -ne $true -or $attestation.primary_workstation -ne $false -or $attestation.recovery_admin_verified -ne $true -or
+            -not $attestation.snapshot_recovery_evidence -or $attestation.machine_binding -ne $binding) {
+            throw 'Isolated-VM attestation must match this machine and declare verified snapshot/recovery access.'
+        }
     }
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {

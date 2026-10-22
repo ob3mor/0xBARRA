@@ -1,10 +1,10 @@
 # Rawda: CS-03/08/09/10. Mutation is refused outside disposable hosted Windows.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$ConfirmIsolatedLab)
+param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$ConfirmIsolatedLab, [string]$LabAttestation)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '../policies/LabSafety.psm1') -Force
-Assert-DisposableLab -ConfirmIsolatedLab:$ConfirmIsolatedLab
+Assert-DisposableLab -ConfirmIsolatedLab:$ConfirmIsolatedLab -LabAttestation $LabAttestation
 $root = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $root) { throw 'Use a new lab output directory; previous baseline must not be overwritten.' }
 New-Item -ItemType Directory -Path $root | Out-Null
@@ -101,7 +101,7 @@ try {
         foreach ($event in $found) {
             [xml]$xml = $event.ToXml()
             $data = @{}
-            foreach ($node in $xml.Event.EventData.Data) { $data[[string]$node.Name] = [string]$node.'#text' }
+            foreach ($node in $xml.Event.EventData.Data) { $data[[string]$node.GetAttribute('Name')] = [string]$node.InnerText }
             $records.Add(@{timestamp=$event.TimeCreated.ToUniversalTime().ToString('o'); channel=$source.Name; code=[string]$source.Id;
                 record_id=[string]$event.RecordId; provider=[string]$xml.Event.System.Provider.Name; data=$data})
         }
@@ -110,12 +110,17 @@ try {
     # Raw records are temporary/private only; a separate allowlist mapper redacts them.
     Write-LabJson $records.ToArray() (Join-Path $private 'source-records.json')
     $os = Get-CimInstance Win32_OperatingSystem
+    $cpu = Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction SilentlyContinue
+    $totalSysmon = @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Sysmon/Operational';Id=1;StartTime=$started} -ErrorAction SilentlyContinue).Count
     Write-LabJson @{os_caption=$os.Caption; os_version=$os.Version; os_build=$os.BuildNumber;
         disposable_hosted_vm=$true; snapshot_recovery='NOT RUN: no snapshot API on standard hosted runners';
         sysmon_signature='Valid Microsoft publisher'; sysmon_schema=$schemaVersion;
         sysmon_sha256=(Get-FileHash $sysmon -Algorithm SHA256).Hash.ToLowerInvariant();
         started_at=$started.ToUniversalTime().ToString('o'); checks=$checks.ToArray();
         source_records=$records.Count; synthetic=$false; limitations=@('Only generated benign marker events are exported','No snapshot recovery or teammate environment is claimed')
+        sample_seconds=[Math]::Round(((Get-Date)-$started).TotalSeconds,2);sysmon_process_events_in_window=$totalSysmon;
+        endpoint_cpu_percent=$(if($cpu){$cpu.PercentProcessorTime}else{$null});
+        endpoint_total_ram_bytes=[long]$os.TotalVisibleMemorySize*1024;endpoint_free_ram_bytes=[long]$os.FreePhysicalMemory*1024
     } (Join-Path $safe 'telemetry-summary.json')
 } catch {
     Write-LabJson @{status='FAIL';stage=$stage;error_type=$_.Exception.GetType().Name;
