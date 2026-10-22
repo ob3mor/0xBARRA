@@ -34,3 +34,7 @@ Docker is not installed on the current Windows host, so container checks were NO
 No isolated Windows VM was provisioned. Source event collection, Elastic Agent/Winlogbeat delivery, ECS normalization on live data, live detection rules, dashboard export, AppLocker/ASR Audit/Block and rollback remain NOT RUN. No real policy change was made to the primary workstation. RBAC identity creation, storage retention and snapshot restore remain unvalidated.
 
 No Azure resources were provisioned and no paid-cloud approval was assumed. Teammate clone/pull and PR evidence remain outstanding. Trello roles and GitHub access observations are recorded in team-access.md. Foundation implementation must not close runtime-dependent tasks without evidence.
+
+## Hunting and validation implementation — 2026-10-23
+
+See the [per-task implementation record](../tests/evidence/implementation-2026-10-23.md) for the registry inspector, ECS/evidence validators, sixteen-case plan, four hunting hypotheses, disabled EQL candidates and investigation playbooks. Local implementation checks passed with the explicitly recorded symlink skip; all sixteen live acceptance cases remain NOT RUN. Independent review and actual endpoint/Kibana/policy evidence remain outstanding. Any later runner EQL result concerns only synthetic data and is recorded separately from scheduled rule alerts.
