@@ -4,3 +4,7 @@
 *.yaml text eol=lf
 *.yml text eol=lf
 *.md text eol=lf
+# Preserve original redacted artifact bytes so SHA-256 stays valid on every OS.
+tests/evidence/runs/**/*.json -text
+tests/evidence/runs/**/*.ndjson -text
+tests/evidence/runs/**/*.png -text

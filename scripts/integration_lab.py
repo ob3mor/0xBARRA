@@ -100,7 +100,13 @@ def scheduled_rules(client, index, space, output):
                                          '_source':['commandshield.fixture_id','kibana.alert.rule.rule_id','kibana.alert.ancestors','kibana.alert.group.id','kibana.alert.severity']})
                 hits = result['hits']['hits']
                 if hits:
-                    ids=set().union(*(alert_fixture_ids(client,hit['_source'],index,alert_index) for hit in hits))
+                    try:
+                        ids=set().union(*(alert_fixture_ids(client,hit['_source'],index,alert_index) for hit in hits))
+                    except ValueError:
+                        # The search allowlist contains only fixture/alert metadata,
+                        # not commands, users, API keys or full source documents.
+                        (output/'sequence-diagnostic.json').write_text(json.dumps({'rule_id':rule_id,'selected_alert_metadata':[hit['_source'] for hit in hits]},indent=2)+'\n')
+                        raise
                     intended={fixture,'PSEXEC-SERVICE-POS-01'} if fixture=='PSEXEC-POS-01' else {fixture}
                     if ids != intended:
                         print(json.dumps({'rule_id':rule_id,'fixture_match':'unexpected source ancestry'}),flush=True)
