@@ -69,6 +69,12 @@ jobs:
           certutil -A -d "sql:$HOME/.pki/nssdb" -n CommandShieldLab -t 'C,,' -i infra/local/certs/ca.crt
       - name: Real Kibana browser login and dashboard screenshot
         run: python scripts/check_kibana_browser.py --evidence tests/evidence/private/integration-redacted
+      - name: Assemble actual case evidence without inventing peer acceptance
+        if: always()
+        run: |
+          if [ -f tests/evidence/private/integration-redacted/integration-summary.json ]; then
+            python scripts/summarize_lab.py --source tests/evidence/private/windows-source --integration tests/evidence/private/integration-redacted
+          fi
       - name: Upload real redacted operational exports and summaries
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

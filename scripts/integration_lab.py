@@ -15,7 +15,7 @@ import uuid
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from scripts.check_ecs import check_event
+from scripts.check_ecs import check_event,field,MISSING
 from scripts.collector import Spool, identity
 from scripts.elastic_client import ApiError, Client, multipart_file
 
@@ -65,14 +65,17 @@ def scheduled_rules(client, index, space, output):
         alert_index = '.alerts-security.alerts-' + space
         while time.monotonic() < deadline:
             for rule_id, object_id, fixture in created:
-                result = client.request(f'/{alert_index}/_search', 'POST', {'size':100, 'query':{'term':{'kibana.alert.rule.rule_id':rule_id}},
+                result = client.request(f'/{alert_index}/_search', 'POST', {'size':100, 'query':{'bool':{'filter':[{'term':{'kibana.alert.rule.rule_id':rule_id}}],
+                                         'must_not':[{'exists':{'field':'kibana.alert.building_block_type'}}]}},
                                          '_source':['commandshield.fixture_id','kibana.alert.rule.rule_id','kibana.alert.ancestors','kibana.alert.severity']})
                 hits = result['hits']['hits']
                 if hits:
-                    ids = {hit['_source'].get('commandshield', {}).get('fixture_id') for hit in hits}
+                    ids = {field(hit['_source'],'commandshield.fixture_id') for hit in hits}
                     if ids != {fixture}:
+                        print(json.dumps({'rule_id':rule_id,'unexpected_fixture_ids':[x if isinstance(x,str) and x in {event['commandshield']['fixture_id'] for event in [json.loads(line) for line in (ROOT/'detection/scenarios.ndjson').read_text().splitlines()]} else 'unavailable' for x in ids]}),flush=True)
                         raise ValueError('A scheduled rule matched an unexpected or negative fixture')
-                    matches[rule_id] = {'fixture_id':fixture, 'alerts':len(hits), 'severity':hits[0]['_source'].get('kibana',{}).get('alert',{}).get('severity')}
+                    severity=field(hits[0]['_source'],'kibana.alert.severity')
+                    matches[rule_id] = {'fixture_id':fixture, 'alerts':len(hits), 'severity':None if severity is MISSING else severity}
             if len(matches) == len(created):
                 break
             print(f'Waiting for scheduled rules: {len(matches)}/{len(created)} observed', flush=True)
@@ -84,6 +87,15 @@ def scheduled_rules(client, index, space, output):
                 summary = state.get('execution_summary',{}).get('last_execution',{})
                 print(json.dumps({'rule_id':rule_id,'execution_status':summary.get('status'),'has_alert':rule_id in matches}), flush=True)
             raise ValueError('Scheduled rule alerts were not all observed within the bounded window')
+        for rule_id,object_id,fixture in created:
+            deadline=time.monotonic()+30
+            while True:
+                state=client.request('/api/detection_engine/rules?rule_id='+rule_id,kibana=True)
+                status=state.get('execution_summary',{}).get('last_execution',{}).get('status')
+                if status=='succeeded':break
+                if time.monotonic()>=deadline:raise ValueError('Scheduled execution did not report full success')
+                time.sleep(3)
+            matches[rule_id]['execution_status']=status
         exported = client.request('/api/detection_engine/rules/_export?exclude_export_details=true', 'POST',
                                   {'objects':[{'rule_id':rule_id} for rule_id,_,_ in created]}, kibana=True, raw=True)
         for line in exported.splitlines():
@@ -215,6 +227,10 @@ def main():
         client.request('/api/spaces/space','POST',{'id':space,'name':'CommandShield operational validation'},kibana=True)
         rule_space = space
         report['checks']['scheduled_rules']=scheduled_rules(client,index,space,args.output)
+        phase = 'measured false-positive refinement'
+        tune_spec=importlib.util.spec_from_file_location('tune_lab',ROOT/'detection/rules/tune_lab.py')
+        tune=importlib.util.module_from_spec(tune_spec);tune_spec.loader.exec_module(tune)
+        report['checks']['tuning']=tune.run(client,index,space,json.loads((ROOT/'detection/rules/candidates.json').read_text()),fixtures,mappings())
         phase = 'dashboard export and import'
         spec=importlib.util.spec_from_file_location('dashboard_provision',ROOT/'dashboards/provision.py')
         module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
@@ -250,6 +266,15 @@ def main():
             'bytes_per_document':stats['store']['size_in_bytes']/total,'es_cpu_percent':node.get('process',{}).get('cpu',{}).get('percent'),
             'es_jvm_heap_bytes':node.get('jvm',{}).get('mem',{}).get('heap_used_in_bytes'),'retention_days':7,
             'limitation':'Tiny controlled workload; not a production sizing estimate or endpoint ASR/outage proof'}
+        phase='restart persistence with actual indexed data'
+        compose('restart','elasticsearch','kibana')
+        compose('up','-d','--wait','--wait-timeout','600')
+        if client.request('/'+index+'/_count')['count']!=total:raise ValueError('Indexed data did not survive service restart')
+        if client.request('/_license')['license']['type']!='basic':raise ValueError('Basic license changed after restart')
+        client.prefix='/s/'+space
+        client.request('/api/saved_objects/dashboard/'+report['checks']['dashboard']['dashboard_id'],kibana=True)
+        client.prefix=''
+        report['checks']['restart_persistence']={'status':'PASS','documents_retained':total,'dashboard_retained':True,'basic_retained':True}
         report['status']='PASS'
     except Exception as error:
         report['status']='FAIL'
