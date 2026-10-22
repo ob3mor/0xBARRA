@@ -101,7 +101,8 @@ def mapper():
 
 def report(context,name,result):
     path=Path(context['root'])/'redacted/native-summary.json'
-    data=json.loads(path.read_text()) if path.exists() else {'version':VERSION,'commit':os.environ.get('GITHUB_SHA'),'checks':{},
+    data=json.loads(path.read_text()) if path.exists() else {'version':VERSION,'commit':os.environ.get('GITHUB_SHA'),
+        'tested_at':dt.datetime.now(dt.timezone.utc).isoformat(),'run_url':'https://github.com/'+os.environ.get('GITHUB_REPOSITORY','')+'/actions/runs/'+os.environ.get('GITHUB_RUN_ID',''),'checks':{},
         'limitations':['Windows-native ephemeral node; not the Linux Compose deployment','No Windows VM snapshot recovery or independent reviewer claimed']}
     data['checks'][name]=result
     path.write_text(json.dumps(data,indent=2)+'\n')
@@ -127,6 +128,7 @@ def source_probe(context,source_path):
             'transport':'Actual Windows event reader -> durable private spool -> same-VM TLS loopback Elasticsearch',
             'matched_fields':['host.name','@timestamp','event.code','winlog.channel','winlog.record_id','process fields when supplied'],
             'limitation':'Controlled local sample; not a remote-network latency SLA'})
+        (Path(context['root'])/'redacted/native-source-events.ndjson').write_text(''.join(json.dumps(mapper().normalize(record))+'\n' for record in records),encoding='utf-8')
     finally:with_spool.close()
 
 

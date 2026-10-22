@@ -1,40 +1,33 @@
-# Verification record
+# Verification record — 2026-10-23
 
-## Observed environment and source availability
+The exact private repository is ob3mor/Threate-WIN-Hunter. Local authenticated GitHub CLI works as ob3mor; the GitHub connector returned 404 for this repository. No substitute repository was written. Docker is absent on the primary workstation; all runtime results below are GitHub-hosted runner results. No policy experiment was run on that workstation.
 
-The target repository was verified as ob3mor/Threate-WIN-Hunter, private and empty before bootstrap. Authenticated local GitHub CLI access works as ob3mor; the connected GitHub tool returned 404 for the same repository. No repository substitution was used.
+## Actual verified executions
 
-The previous /mnt/data/commandshield-starter.zip is unavailable on this Windows host. The corresponding C:/mnt/data path and project workspace were checked; no starter archive was found. Foundation files were built from inspected task requirements rather than claiming to have recovered the archive.
+| Check | Result and evidence |
+|---|---|
+| Current local implementation checks | 48 Python tests ran successfully, including one documented Windows symlink skip; sample validator, repository validator and diff whitespace check passed |
+| Merged foundation | PR #1, then [PR #2](https://github.com/ob3mor/Threate-WIN-Hunter/pull/2), squash 4ea6c179095bb29731a7b839c1673937e9e4277d; owner-requested acceptance, no independent peer review claimed |
+| Basic Docker/TLS/auth/EQL/restart | [39863088030](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39863088030); actual synthetic EQL search, distinct from scheduled rule alerts |
+| Merged-main static CI | [39864527998](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39864527998) |
+| Actual Windows logging | [39868655195](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39868655195): 4688, Windows PowerShell/Core 4104, Sysmon 1 and logging restoration passed; this run's policy/integration later failed |
+| Actual policy recovery | Windows job in [39871069521](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39871069521) passed Audit 8003, scoped block 8004, ordinary CMD, local/effective AppLocker restoration and original ASR states |
+| Actual direct Windows collector | Entire [39872033672](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39872033672) passed: signed/hash-verified native Elasticsearch 9.5.5 Basic, verified loopback TLS, live native event reader/private durable collector, eight matched source records, maximum creation-to-verified-index time 79.19 seconds |
+| Local prevention during outage | Same native run: Elasticsearch stopped, actual scoped 8004 block and ordinary allowed CMD, durable queue/recovery, exact source/index identity and zero replay duplicates, followed by policy rollback |
+| Measured CMD refinement | Integration artifact from 39871069521: two synthetic controls, before 1 positive + 1 benign alert, after 1 positive + 0 benign alerts; successful scheduled runs. This is not a production false-positive rate |
 
-## Executed locally
+The Windows-native node is a separate ephemeral test deployment, not proof of a remote private network path or a replacement for the Linux Compose stack. Raw source names/scripts/commands stay private. Redacted artifact transfer to Linux is a second, explicitly batch transport path.
 
-- Python 3.12: `python -m unittest discover -s tests -v`: 19 tests passed, including the regression guard against raw host-secret mounts in non-root services.
-- `python scripts/validate_samples.py`: five labelled synthetic fixture contracts passed.
-- `python scripts/validate_repository.py`: static Compose guardrails, dependency graph and limited tracked-file credential-pattern checks passed.
-- `git diff --check`: passed at publication preparation.
+## In-progress operational validation
 
-## GitHub static validation
+[PR #4](https://github.com/ob3mor/Threate-WIN-Hunter/pull/4) contains source/policy labs, actual ECS normalization, durable/private collection, scheduled rule tests, native dashboard provisioning, dedicated-identity RBAC, snapshot/restore and evidence assembly. Read each check's status in its actual run summary. Do not infer downstream PASS from a successful Windows job.
 
-Bootstrap commit: 8c018d773a478c6ddcd5e5052a0a5da3d5930a96. The actual [Validate run](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39248306383) completed successfully on Linux and Windows, including Compose configuration and shell syntax checks on Linux.
+Earlier failures remain visible: AppLocker baseline XML initially restored but the target stayed blocked (fixed by AppID runtime refresh); sequence summaries did not copy fixture fields (ancestry/group validation added); legacy Kibana create routes returned 404 (replaced by the native 9.5 Dashboards API); a snapshot/restore stage returned HTTP 408. None is rewritten as a pass. Current runtime results will be added after execution.
 
-Branch-protection read returned HTTP 403: "Upgrade to GitHub Pro or make this repository public to enable this feature." The repository remains private. Review/merge policy is documented, but enforced branch protection is unavailable under the observed plan; it is not claimed as enabled.
+## Acceptance and external limits
 
-## Live container validation
+ASR Audit configuration/readback/restoration passed, but no applicable 1122 behavior event was observed. T11 remains unproven. No ASR enforcement is claimed. Windows snapshot recovery is NOT RUN: the owner explicitly chose runners and accepted recording this limitation because no isolated snapshot VM is available. This does not validate persistent-VM lockout recovery.
 
-The [local stack run](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39331281012) on implementation commit b20d827c76b769bf61d138c1ff26f8325d5cbbe3 completed successfully. It started both pinned images, verified TLS/hostname trust, rejected unauthenticated Elasticsearch access, confirmed active Basic licensing, checked cluster health and Kibana availability, indexed/searched a labelled synthetic marker and deleted only its uniquely named test index. Service restart and a second smoke check passed. The disposable runner lab and volumes were cleaned up successfully.
+`tests/evidence/index.json` remains the original review-gated acceptance ledger. Separate execution reports can show actual PASS while still awaiting independent review. No teammate or reviewer identity is fabricated. All four teammate GitHub write roles are now present and no invitation is pending, but only Arwa's existing PR proves a contributor branch/PR workflow; other own clone/push confirmations remain unavailable.
 
-The [matching static run](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39331280904) passed on Windows and Linux. An earlier runtime attempt failed during credential initialization; that failure remains in GitHub history. The correction stages protected host file secrets into a private root-owned/group-readable volume for the official non-root container users. Host files remain private and Kibana sensitive settings are loaded through its keystore.
-
-This is real container validation on a GitHub Linux runner. It does not prove Windows source telemetry, a teammate's environment or policy enforcement.
-
-## Separate checks still required
-
-Docker is not installed on the current Windows host, so container checks were NOT RUN on that host. The successful runner results above are separate and linked to the actual tested implementation commit.
-
-No isolated Windows VM was provisioned. Source event collection, Elastic Agent/Winlogbeat delivery, ECS normalization on live data, live detection rules, dashboard export, AppLocker/ASR Audit/Block and rollback remain NOT RUN. No real policy change was made to the primary workstation. RBAC identity creation, storage retention and snapshot restore remain unvalidated.
-
-No Azure resources were provisioned and no paid-cloud approval was assumed. Teammate clone/pull and PR evidence remain outstanding. Trello roles and GitHub access observations are recorded in team-access.md. Foundation implementation must not close runtime-dependent tasks without evidence.
-
-## Hunting and validation implementation — 2026-10-23
-
-See the [per-task implementation record](../tests/evidence/implementation-2026-10-23.md) for the registry inspector, ECS/evidence validators, sixteen-case plan, four hunting hypotheses, disabled EQL candidates and investigation playbooks. Local implementation checks passed with the explicitly recorded symlink skip; all sixteen live acceptance cases remain NOT RUN. Independent review and actual endpoint/Kibana/policy evidence remain outstanding. Any later runner EQL result concerns only synthetic data and is recorded separately from scheduled rule alerts.
+Branch protection was unavailable on the observed private-repository plan (HTTP 403); it is not claimed enabled. Azure has no authorized resource/cost scope and no resource was provisioned. Optional cloud work remains deferred.

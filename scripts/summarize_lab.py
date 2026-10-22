@@ -9,6 +9,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source',type=Path,required=True)
     parser.add_argument('--integration',type=Path,required=True)
+    parser.add_argument('--native',type=Path,help='Separate actual Windows-native redacted run directory; never a synthetic substitute')
     args=parser.parse_args()
     summaries={path.name:json.loads(path.read_text(encoding='utf-8-sig')) for path in args.source.rglob('*summary.json')}
     integration=json.loads((args.integration/'integration-summary.json').read_text())
@@ -35,12 +36,19 @@ def main():
     passed('T16',checks.get('snapshot_restore',{}).get('status')=='PASS' and checks.get('restart_persistence',{}).get('status')=='PASS','Actual snapshot restored into independent index and data/dashboard survived service restart')
     cases['T04']['reason']='Supplemental batch source delivery is verified when present, but the original 120-second live-delivery window/direct endpoint link is not established'
     cases['T14']['reason']='Durable collector replay/outage may be verified; concurrent local prevention during that same outage is not yet jointly demonstrated'
+    native=None
+    if args.native:
+        native=json.loads((args.native/'native-summary.json').read_text())
+        native_policy=json.loads((args.native/'policy-summary.json').read_text(encoding='utf-8-sig'))
+        native_checks={item['name']:item.get('status') for item in native_policy.get('checks',[])}
+        passed('T04',native.get('checks',{}).get('direct_source_delivery',{}).get('status')=='PASS','Actual native event reader/live collector delivered 4688/4104/Sysmon 1 with exact source fields within the measured original 120-second window; see separate Windows-native run')
+        passed('T14',native.get('checks',{}).get('outage_and_local_prevention',{}).get('status')=='PASS' and native_checks.get('Native Elastic outage with local prevention')=='PASS' and native_policy.get('rollback_verified') is True,'Native Elasticsearch stopped during actual scoped 8004 block and allowed CMD; durable policy-event queue replayed with exact identity and zero duplicates after restart, then Windows policy rolled back')
     if policy_checks.get('AppLocker runtime')=='FAIL':cases['T10']={'execution_status':'FAIL','reason':'Audit prerequisite failed; see actual redacted Windows policy summary','review_status':'AWAITING INDEPENDENT REVIEW'}
     manifest=[]
     for path in sorted(args.integration.iterdir()):
         if path.is_file():manifest.append({'name':path.name,'sha256':hashlib.sha256(path.read_bytes()).hexdigest()})
-    result={'schema_version':1,'cases':cases,'artifacts':manifest,'source_telemetry':telemetry,'policy':policy,
-            'limitations':['Execution results are not independent peer acceptance','Live evidence index is updated only after review; no reviewer identity is invented','T04/T14 remain distinct from supplemental batch ingestion/replay checks']}
+    result={'schema_version':1,'cases':cases,'artifacts':manifest,'source_telemetry':telemetry,'policy':policy,'native_execution':native,
+            'limitations':['Execution results are not independent peer acceptance','Live evidence index is updated only after review; no reviewer identity is invented','Separate Windows-native execution, when supplied, is distinguished from supplemental Linux batch ingestion/replay checks']}
     (args.integration/'execution-matrix.json').write_text(json.dumps(result,indent=2)+'\n')
     lines=['# Actual lab execution report','', 'Execution and peer acceptance are separate. All PASS entries still await independent review.','', '| Case | Execution | Evidence / remaining gap |','|---|---|---|']
     for case,record in cases.items():lines.append(f"| {case} | {record['execution_status']} | {record.get('proof',record.get('reason'))} |")

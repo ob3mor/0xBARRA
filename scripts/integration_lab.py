@@ -67,6 +67,9 @@ def alert_fixture_ids(client, source, source_index, alert_index, depth=0):
     fixtures=set()
     for ancestor in ancestors:
         index=ancestor.get('index')
+        # In-memory sequence building blocks are exported with an empty index;
+        # resolve their signal IDs only through this exact space's alert alias.
+        if not index and ancestor.get('type')=='signal':index=alert_index
         if index!=source_index and index!=alert_index and not str(index).startswith('.internal.alerts-security.alerts-'):
             raise ValueError('Alert ancestry points outside the test indices')
         document=client.request('/'+quote(index,safe='')+'/_doc/'+quote(ancestor['id'],safe=''))['_source']
@@ -179,6 +182,37 @@ def provision_roles(client, index, space, dashboard_id):
     return results, users, roles
 
 
+def snapshot_restore(client,index,repo):
+    print('Snapshot stage: register isolated repository',flush=True)
+    client.request('/_snapshot/'+repo+'?master_timeout=45s&timeout=45s','PUT',{'type':'fs','settings':{'location':repo}})
+    print('Snapshot stage: create and poll actual snapshot',flush=True)
+    client.request('/_snapshot/'+repo+'/sample?wait_for_completion=false&master_timeout=45s','PUT',{'indices':index,'include_global_state':False})
+    deadline=time.monotonic()+180
+    while True:
+        snapshot=client.request('/_snapshot/'+repo+'/sample')['snapshots'][0]
+        if snapshot['state']!='IN_PROGRESS' or time.monotonic()>=deadline:break
+        time.sleep(3)
+    if snapshot['state']!='SUCCESS':raise ValueError('Snapshot did not complete successfully')
+    print('Snapshot stage: restore into independent index',flush=True)
+    restored=index+'-restore'
+    client.request('/_snapshot/'+repo+'/sample/_restore?wait_for_completion=false','POST',{'indices':index,'include_global_state':False,'include_aliases':False,'rename_pattern':index,'rename_replacement':restored})
+    deadline=time.monotonic()+90
+    while True:
+        health=client.request('/_cluster/health/'+restored)
+        if health['status']!='red':break
+        if time.monotonic()>=deadline:
+            allocation=client.request('/_cluster/allocation/explain','POST',{'index':restored,'shard':0,'primary':True})
+            deciders=sorted({decision['decider'] for node in allocation.get('node_allocation_decisions',[]) for decision in node.get('deciders',[]) if decision.get('decision')=='NO'})
+            print(json.dumps({'restore_unassigned_deciders':deciders}),flush=True)
+            raise ValueError('Restored primary did not allocate within the bounded window')
+        time.sleep(3)
+    restored_count=client.request('/'+restored+'/_count')['count']
+    total=client.request('/'+index+'/_count')['count']
+    if restored_count!=total:raise ValueError('Restored document count differs from source')
+    return {'status':'PASS','original_count':total,'restored_count':restored_count,
+        'limitation':'Independent index restore on the same disposable host; not an off-host disaster-recovery backup'}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', type=Path, required=True)
@@ -206,7 +240,7 @@ def main():
             return value
         except Exception as error:
             failed_stages.append(name)
-            report['checks'][name]={'status':'FAIL','error_type':type(error).__name__,'http_status':getattr(error,'status',None),
+            report['checks'][name]={'status':'FAIL','error_type':type(error).__name__,'http_status':getattr(error,'status',None),'api_error_type':getattr(error,'api_type',None),
                 'reason':str(error) if type(error) is ValueError else None}
             print(json.dumps({'check':name,**report['checks'][name]}),flush=True)
             return None
@@ -283,27 +317,9 @@ def main():
             return {'status':'PASS','personas':role_result,'scope':'unique test space/index only'}
         if dashboard:execute('rbac',roles_check)
         else:report['checks']['rbac']={'status':'NOT RUN','reason':'Dashboard prerequisite failed'}
-        phase = 'snapshot repository registration'
-        client.request('/_snapshot/'+repo+'?master_timeout=45s&timeout=45s','PUT',{'type':'fs','settings':{'location':repo}})
-        phase = 'snapshot completion'
-        client.request('/_snapshot/'+repo+'/sample?wait_for_completion=false&master_timeout=45s','PUT',{'indices':index,'include_global_state':False})
-        deadline=time.monotonic()+180
-        while True:
-            snapshot=client.request('/_snapshot/'+repo+'/sample')['snapshots'][0]
-            if snapshot['state']!='IN_PROGRESS' or time.monotonic()>=deadline:break
-            time.sleep(3)
-        if snapshot['state']!='SUCCESS':
-            raise ValueError('Snapshot did not complete successfully')
-        phase='independent snapshot restore'
-        restored=index+'-restore'
-        client.request('/_snapshot/'+repo+'/sample/_restore?wait_for_completion=true','POST',{'indices':index,'include_global_state':False,'include_aliases':False,'rename_pattern':index,'rename_replacement':restored})
-        client.request('/_cluster/health/'+restored+'?wait_for_status=yellow&timeout=30s')
-        restored_count=client.request('/'+restored+'/_count')['count']
+        phase='snapshot and restore'
+        execute('snapshot_restore',lambda:snapshot_restore(client,index,repo))
         total=client.request('/'+index+'/_count')['count']
-        if restored_count!=total:
-            raise ValueError('Restored document count differs from source')
-        report['checks']['snapshot_restore']={'status':'PASS','original_count':total,'restored_count':restored_count,
-            'limitation':'Independent index restore on the same disposable host; not an off-host disaster-recovery backup'}
         phase = 'retention and measured performance'
         policy=space+'-retention'
         client.request('/_ilm/policy/'+policy,'PUT',{'policy':{'phases':{'delete':{'min_age':'7d','actions':{'delete':{}}}}}})
@@ -335,7 +351,7 @@ def main():
         report['status']='FAIL'
         report['failed_phase']=phase
         report['error_type']=type(error).__name__
-        if isinstance(error,ApiError):report['http_status']=error.status
+        if isinstance(error,ApiError):report.update(http_status=error.status,api_error_type=error.api_type)
         print(json.dumps({'status':'FAIL','phase':phase,'error_type':type(error).__name__,'http_status':getattr(error,'status',None)}),flush=True)
         raise
     finally:

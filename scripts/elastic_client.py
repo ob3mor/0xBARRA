@@ -3,6 +3,7 @@ import base64
 import json
 from pathlib import Path
 import ssl
+import re
 import urllib.error
 import urllib.request
 
@@ -10,8 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ApiError(RuntimeError):
-    def __init__(self, status):
+    def __init__(self, status, api_type=None):
         self.status = status
+        self.api_type = api_type
         super().__init__(f'Elastic/Kibana API returned HTTP {status}')
 
 
@@ -45,7 +47,15 @@ class Client:
                 data = response.read()
                 return data if raw else json.loads(data) if data else None
         except urllib.error.HTTPError as error:
-            raise ApiError(error.code) from None
+            # Only a bounded error-class identifier is retained, never reason/body,
+            # event data, request headers or credentials.
+            api_type=None
+            try:
+                response=json.loads(error.read(65536))
+                candidate=response.get('error',{}).get('type') if isinstance(response.get('error'),dict) else None
+                if isinstance(candidate,str) and re.fullmatch('[a-z_]{1,100}',candidate):api_type=candidate
+            except (ValueError,AttributeError):pass
+            raise ApiError(error.code,api_type) from None
 
 
 def multipart_file(data, name='objects.ndjson'):
