@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CommandShield registry observations v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "collected_at", "scope", "checks", "limitations"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "collected_at": {"type": "string", "format": "date-time"},
+    "scope": {"type": "string"},
+    "limitations": {"type": "array", "items": {"type": "string"}},
+    "checks": {
+      "type": "array", "minItems": 3, "maxItems": 3,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "hive", "path", "value_name", "observation", "configured_state", "effective_state", "value", "registry_type", "detail"],
+        "properties": {
+          "id": {"enum": ["process_command_line", "windows_powershell_script_block", "powershell_core_script_block"]},
+          "hive": {"const": "HKLM"}, "path": {"type": "string"}, "value_name": {"type": "string"},
+          "observation": {"enum": ["present", "missing", "access_denied", "invalid", "error", "unknown"]},
+          "configured_state": {"enum": ["configured", "disabled", "unknown"]},
+          "effective_state": {"const": "unknown"},
+          "value": {"enum": [null, 0, 1]}, "registry_type": {"type": ["integer", "null"]},
+          "detail": {"type": "string"}
+        }
+      }
+    }
+  }
+}

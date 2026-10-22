@@ -7,6 +7,9 @@ on:
       - 'infra/local/**'
       - 'scripts/smoke_local.py'
       - 'scripts/init_local.py'
+      - 'scripts/check_rules_live.py'
+      - 'detection/rules/**'
+      - 'detection/scenarios.ndjson'
       - '.github/workflows/local-stack.yml'
 
 permissions:
@@ -30,6 +33,8 @@ jobs:
         run: docker compose --env-file infra/local/.env -f infra/local/compose.yaml up -d --wait --wait-timeout 600
       - name: Validate TLS, authentication, license and synthetic round trip
         run: python scripts/smoke_local.py
+      - name: Validate EQL positive and negative synthetic cases
+        run: python scripts/check_rules_live.py --run
       - name: Verify service restart
         run: |
           docker compose --env-file infra/local/.env -f infra/local/compose.yaml restart elasticsearch kibana

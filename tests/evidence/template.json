@@ -4,10 +4,14 @@
   "environment": "not recorded",
   "commit": "not recorded",
   "command": "not executed",
-  "expected": "define per matrix",
+  "expected": "Marker command exits 0; exact host/user/time/process identity found in source; expected provider is recorded",
   "actual": null,
   "synthetic": false,
+  "outcomes": [],
+  "tested_at": null,
   "evidence": [],
   "reviewer": null,
-  "limitations": ["Template only; no live validation claimed"]
+  "limitations": [
+    "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+  ]
 }
