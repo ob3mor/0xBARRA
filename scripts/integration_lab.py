@@ -164,11 +164,11 @@ def provision_roles(client, index, space, dashboard_id):
         forbid(actor, '/'+index+'/_doc/unauthorized', 'PUT', {'message':'forbidden test'})
         forbid(actor, '/_security/user')
         actor.prefix = '/s/'+space
-        actor.request('/api/saved_objects/dashboard/'+dashboard_id,kibana=True)
+        actor.request('/api/dashboards/'+dashboard_id,kibana=True)
         definition = json.loads((ROOT/'detection/rules/candidates.json').read_text())[0]
         trial = dict(definition,rule_id=name+'-permission-test',index=[index],enabled=False)
         if not edit:
-            forbid(actor,'/api/saved_objects/dashboard','POST',{'attributes':{'title':'forbidden write'}},kibana=True)
+            forbid(actor,'/api/dashboards','POST',{'title':'forbidden write'},kibana=True)
             forbid(actor,'/api/detection_engine/rules','POST',trial,kibana=True)
         else:
             actor.request('/api/detection_engine/rules','POST',trial,kibana=True)
@@ -283,11 +283,18 @@ def main():
             return {'status':'PASS','personas':role_result,'scope':'unique test space/index only'}
         if dashboard:execute('rbac',roles_check)
         else:report['checks']['rbac']={'status':'NOT RUN','reason':'Dashboard prerequisite failed'}
-        phase = 'snapshot and restore'
-        client.request('/_snapshot/'+repo,'PUT',{'type':'fs','settings':{'location':repo}})
-        snapshot=client.request('/_snapshot/'+repo+'/sample?wait_for_completion=true','PUT',{'indices':index,'include_global_state':False})
-        if snapshot['snapshot']['state']!='SUCCESS':
+        phase = 'snapshot repository registration'
+        client.request('/_snapshot/'+repo+'?master_timeout=45s&timeout=45s','PUT',{'type':'fs','settings':{'location':repo}})
+        phase = 'snapshot completion'
+        client.request('/_snapshot/'+repo+'/sample?wait_for_completion=false&master_timeout=45s','PUT',{'indices':index,'include_global_state':False})
+        deadline=time.monotonic()+180
+        while True:
+            snapshot=client.request('/_snapshot/'+repo+'/sample')['snapshots'][0]
+            if snapshot['state']!='IN_PROGRESS' or time.monotonic()>=deadline:break
+            time.sleep(3)
+        if snapshot['state']!='SUCCESS':
             raise ValueError('Snapshot did not complete successfully')
+        phase='independent snapshot restore'
         restored=index+'-restore'
         client.request('/_snapshot/'+repo+'/sample/_restore?wait_for_completion=true','POST',{'indices':index,'include_global_state':False,'include_aliases':False,'rename_pattern':index,'rename_replacement':restored})
         client.request('/_cluster/health/'+restored+'?wait_for_status=yellow&timeout=30s')
@@ -317,7 +324,7 @@ def main():
         if client.request('/'+index+'/_count')['count']!=total:raise ValueError('Indexed data did not survive service restart')
         if client.request('/_license')['license']['type']!='basic':raise ValueError('Basic license changed after restart')
         client.prefix='/s/'+space
-        if dashboard:client.request('/api/saved_objects/dashboard/'+dashboard['dashboard_id'],kibana=True)
+        if dashboard:client.request('/api/dashboards/'+dashboard['dashboard_id'],kibana=True)
         client.prefix=''
         report['checks']['restart_persistence']={'status':'PASS','documents_retained':total,'dashboard_retained':bool(dashboard),'basic_retained':True}
         if failed_stages:

@@ -39,7 +39,14 @@ def main():
                 if error in body:
                     raise ValueError('Dashboard panel error observed')
             page.screenshot(path=str(args.evidence/'kibana-dashboard.png'),full_page=True)
-            result.update(status='PASS',dashboard_panels=dashboard['panels'],interactive_login_verified=True,screenshot='kibana-dashboard.png')
+            stage='actual source Discover saved search'
+            page.goto(f'https://localhost:5601/s/{dashboard["space"]}/goto/{dashboard["discover_slug"]}',wait_until='domcontentloaded',timeout=90000)
+            page.get_by_text('4104',exact=False).first.wait_for(timeout=90000)
+            page.get_by_text('4688',exact=False).first.wait_for(timeout=90000)
+            page.get_by_text('COMMANDSHIELD-LAB',exact=False).first.wait_for(timeout=90000)
+            page.screenshot(path=str(args.evidence/'kibana-source-discover.png'),full_page=True)
+            result.update(status='PASS',dashboard_panels=dashboard['panels'],interactive_login_verified=True,screenshot='kibana-dashboard.png',
+                actual_source_discover_verified=True,source_screenshot='kibana-source-discover.png')
             browser.close()
     except Exception:
         result['failed_stage']=stage
