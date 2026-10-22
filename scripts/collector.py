@@ -29,7 +29,7 @@ def identity(event):
         key = marker.get('fixture_id')
         if not isinstance(key, str) or not key:
             raise ValueError('Synthetic event needs a fixture ID')
-    elif marker.get('synthetic') is False and marker.get('origin') == 'redacted-windows-lab-source':
+    elif marker.get('synthetic') is False and marker.get('origin') in ('redacted-windows-lab-source','windows-private-source'):
         key = ':'.join(str(x) for x in (event.get('host', {}).get('name'), event.get('winlog', {}).get('channel'), event.get('winlog', {}).get('record_id'), timestamp))
         if any(x is None for x in (event.get('host', {}).get('name'), event.get('winlog', {}).get('channel'), event.get('winlog', {}).get('record_id'))):
             raise ValueError('Actual event needs host/channel/source record identity')

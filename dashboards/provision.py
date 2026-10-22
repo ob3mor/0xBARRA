@@ -5,8 +5,9 @@ from pathlib import Path
 from scripts.elastic_client import multipart_file
 
 
-def provision(client, index, space, output, alert_index=None):
-    client.request('/api/spaces/space', 'POST', {'id': space, 'name': 'CommandShield isolated validation'}, kibana=True)
+def provision(client, index, space, output, alert_index=None, create_space=True):
+    if create_space:
+        client.request('/api/spaces/space', 'POST', {'id': space, 'name': 'CommandShield isolated validation'}, kibana=True)
     previous = client.prefix
     client.prefix = '/s/' + space
     try:

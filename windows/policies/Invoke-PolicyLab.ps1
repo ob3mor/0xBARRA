@@ -23,6 +23,22 @@ $start = Get-Date
 $stage = 'prerequisites'
 $channel = Get-WinEvent -ListLog 'Microsoft-Windows-AppLocker/EXE and DLL'
 $channelWasEnabled = $channel.IsEnabled
+$converterTask = Get-ScheduledTask -TaskPath '\Microsoft\Windows\AppID\' -ErrorAction SilentlyContinue | Where-Object {
+    $_.TaskName -match 'PolicyConverter' -and @($_.Actions | Where-Object { $_.Execute -match 'appidpolicyconverter\.exe$' }).Count -gt 0
+} | Select-Object -First 1
+$converterWasDisabled = $null -ne $converterTask -and $converterTask.State -eq 'Disabled'
+
+function Invoke-PolicyConversion {
+    if ($null -eq $converterTask) { return }
+    if ($converterWasDisabled) { Enable-ScheduledTask -TaskName $converterTask.TaskName -TaskPath $converterTask.TaskPath | Out-Null }
+    Start-ScheduledTask -TaskName $converterTask.TaskName -TaskPath $converterTask.TaskPath
+    $deadline=(Get-Date).AddSeconds(30)
+    do {
+        Start-Sleep -Seconds 1
+        $state=(Get-ScheduledTask -TaskName $converterTask.TaskName -TaskPath $converterTask.TaskPath).State
+    } while ($state -eq 'Running' -and (Get-Date) -lt $deadline)
+    if ($state -eq 'Running') { throw 'Policy converter did not finish in the bounded window.' }
+}
 
 function Get-PolicyFingerprint([string]$Xml) {
     $document = New-Object Xml.XmlDocument
@@ -124,6 +140,7 @@ try {
     $policyChanged = $true
     & gpupdate.exe /target:computer /force /wait:60 | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Group policy refresh failed after AuditOnly configuration.' }
+    Invoke-PolicyConversion
     Start-Sleep -Seconds 30
     if (-not (Invoke-LabExecutable $exe $credential 'audit')) { throw 'AuditOnly unexpectedly denied the benign target or test account could not run it.' }
     Start-Sleep -Seconds 3
@@ -134,7 +151,9 @@ try {
         $logCounts = @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-AppLocker/EXE and DLL';StartTime=$start} -ErrorAction SilentlyContinue | Group-Object Id | ForEach-Object { @{event_code=$_.Name;count=$_.Count} })
         Write-LabJson @{exe_modes=@($effective.AppLockerPolicy.RuleCollection | Where-Object {$_.Type -eq 'Exe'} | ForEach-Object {$_.EnforcementMode});
             static_decisions=$decisions;service_state=[string](Get-Service AppIDSvc).Status;event_counts=$logCounts;
-            channel_initially_enabled=$channelWasEnabled} (Join-Path $safe 'applocker-diagnostic.json')
+            channel_initially_enabled=$channelWasEnabled;appid_driver_state=[string](Get-Service AppID -ErrorAction SilentlyContinue).Status;
+            policy_converter_present=($null -ne $converterTask);policy_converter_initially_disabled=$converterWasDisabled;
+            compiled_exe_policy_present=(Test-Path "$env:SystemRoot\System32\AppLocker\Exe.AppLocker")} (Join-Path $safe 'applocker-diagnostic.json')
         throw 'AuditOnly action ran but no matching 8003 event was observed.'
     }
     $checks.Add(@{name='AppLocker AuditOnly';status='PASS';allowed=$true;event_code='8003'})
@@ -144,6 +163,7 @@ try {
     Set-AppLockerPolicy -XmlPolicy $enforce
     & gpupdate.exe /target:computer /force /wait:60 | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Group policy refresh failed after scoped enforcement.' }
+    Invoke-PolicyConversion
     Start-Sleep -Seconds 5
     if (Invoke-LabExecutable $exe $credential 'enforce') { throw 'Scoped target was not blocked.' }
     if (-not (Invoke-LabExecutable "$env:SystemRoot\System32\cmd.exe" $credential 'allowed-control')) { throw 'Ordinary CMD control failed.' }
@@ -165,6 +185,7 @@ try {
             Set-AppLockerPolicy -XmlPolicy $baseline
             & gpupdate.exe /target:computer /force /wait:60 | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'Group policy refresh failed during rollback.' }
+            Invoke-PolicyConversion
             Start-Sleep -Seconds 2
             if ((Get-PolicyFingerprint (Get-AppLockerPolicy -Local -Xml)) -ne (Get-PolicyFingerprint $beforeXml)) { throw 'AppLocker baseline mismatch' }
             if (-not (Invoke-LabExecutable $exe $credential 'restored')) { throw 'Restored target did not run' }
@@ -183,6 +204,7 @@ try {
         if ($null -ne $testUser) { Remove-LocalUser -SID $testUser.SID }
         if ($null -ne $originalService -and -not $serviceWasRunning) { Stop-Service AppIDSvc -ErrorAction SilentlyContinue }
         if (-not $channelWasEnabled) { & wevtutil.exe sl 'Microsoft-Windows-AppLocker/EXE and DLL' /e:false }
+        if ($converterWasDisabled) { Disable-ScheduledTask -TaskName $converterTask.TaskName -TaskPath $converterTask.TaskPath | Out-Null }
         Write-LabJson @{checks=$checks.ToArray();synthetic=$false;rollback_verified=$restored;
             limitations=@('Disposable hosted Windows VM only','Snapshot restore not available','ASR audit configuration is not proof of a behavior event or prevention')
         } (Join-Path $safe 'policy-summary.json')

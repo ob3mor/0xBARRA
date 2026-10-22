@@ -97,7 +97,7 @@ def scheduled_rules(client, index, space, output):
         client.prefix = ''
 
 
-def provision_roles(client, index, space):
+def provision_roles(client, index, space, dashboard_id):
     client.prefix = ''
     features = client.request('/api/features', kibana=True)
     available = {item['id'] for item in features}
@@ -124,9 +124,17 @@ def provision_roles(client, index, space):
         forbid(actor, '/'+index+'/_doc/unauthorized', 'PUT', {'message':'forbidden test'})
         forbid(actor, '/_security/user')
         actor.prefix = '/s/'+space
+        actor.request('/api/saved_objects/dashboard/'+dashboard_id,kibana=True)
+        definition = json.loads((ROOT/'detection/rules/candidates.json').read_text())[0]
+        trial = dict(definition,rule_id=name+'-permission-test',index=[index],enabled=False)
         if not edit:
             forbid(actor,'/api/saved_objects/dashboard','POST',{'attributes':{'title':'forbidden write'}},kibana=True)
+            forbid(actor,'/api/detection_engine/rules','POST',trial,kibana=True)
+        else:
+            actor.request('/api/detection_engine/rules','POST',trial,kibana=True)
+            actor.request('/api/detection_engine/rules?rule_id='+trial['rule_id'],'DELETE',kibana=True)
         results.append({'persona':persona,'read':'PASS','telemetry_write_denied':'PASS','user_admin_denied':'PASS',
+                        'dashboard_read':'PASS','rule_edit_allowed' if edit else 'rule_edit_denied':'PASS',
                         'dashboard_write_denied':'PASS' if not edit else 'not part of editor test'})
     return results, users, roles
 
@@ -207,13 +215,13 @@ def main():
         client.request('/api/spaces/space','POST',{'id':space,'name':'CommandShield operational validation'},kibana=True)
         rule_space = space
         report['checks']['scheduled_rules']=scheduled_rules(client,index,space,args.output)
-        phase = 'RBAC'
-        role_result,users,roles = provision_roles(client,index,space)
-        report['checks']['rbac']={'status':'PASS','personas':role_result,'scope':'unique test space/index only'}
         phase = 'dashboard export and import'
         spec=importlib.util.spec_from_file_location('dashboard_provision',ROOT/'dashboards/provision.py')
         module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-        report['checks']['dashboard']=module.provision(client,index,space+'-dashboard',args.output,report['checks']['scheduled_rules']['alert_index'])
+        report['checks']['dashboard']=module.provision(client,index,space,args.output,report['checks']['scheduled_rules']['alert_index'],create_space=False)
+        phase = 'RBAC'
+        role_result,users,roles = provision_roles(client,index,space,report['checks']['dashboard']['dashboard_id'])
+        report['checks']['rbac']={'status':'PASS','personas':role_result,'scope':'unique test space/index only'}
         phase = 'snapshot and restore'
         client.request('/_snapshot/'+repo,'PUT',{'type':'fs','settings':{'location':repo}})
         snapshot=client.request('/_snapshot/'+repo+'/sample?wait_for_completion=true','PUT',{'indices':index,'include_global_state':False})
