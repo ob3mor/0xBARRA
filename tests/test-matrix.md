@@ -22,3 +22,20 @@ Initial state: every live lab case below is NOT RUN. Unit tests validate fixture
 | T16 | Stack restart and backup restore | Persisted state usable; separate restore validated | Health/license and independent recovery evidence | NOT RUN |
 
 For each case capture expected vs actual, command, exact environment/version, evidence path/hash, reviewer and limitations. Use tests/evidence/template.json. A missing event is a failed/unknown collection claim, not evidence of prevention. Do not execute malicious payloads to make a detection demonstration work.
+
+## Objective acceptance and bookkeeping
+
+[cases.json](cases.json) is the machine-readable specification for all sixteen IDs above: case type, independent expected outcomes, source, objective pass/fail conditions and task dependencies. Test a unique harmless marker in a recorded UTC interval; T04 uses a recorded 120-second delivery window. A test with missing prerequisites stays NOT RUN. A deliberate decision not to execute becomes SKIPPED with a reason. An attempted case that contradicts the expected result becomes FAIL with evidence. Do not silently change an attempted failure to NOT RUN.
+
+Outcomes are independent: `allowed` means the operation actually succeeded; `audited` means a matching would-block policy event; `blocked` requires an actual denied action and corresponding policy record; `detected` requires successful execution of the installed rule and a linked alert. `not_detected` also requires proof the rule ran successfully across the whole interval. `observed`, `restored` and `denied` cover delivery/recovery/access checks. A synthetic process document cannot prove allowed/audited/blocked behavior. A synthetic alert can prove only the tested detection behavior, not endpoint delivery.
+
+For T01 use `Write-Output COMMANDSHIELD_BENIGN`; T02 uses `cmd.exe /c echo COMMANDSHIELD_BENIGN`. These are lab-only collection controls, not exploitation. T05-T09 use the labelled examples in [hunting scenarios](../detection/scenarios.ndjson); actual ingestion/rules must be performed separately by the lab operator. T10-T14 require reviewed isolated policies, a baseline and recovery access from [rollback](../docs/rollback.md).
+
+Copy [template.json](evidence/template.json), record full tested commit, timezone-aware `tested_at`, command, expected/actual, environment and independent reviewer. Attach only manually redacted artifacts with repository-relative paths and SHA256. Keep originals in ignored `tests/evidence/private/`; hash the redacted copy after redaction. Preserve provider/channel/event ID/record ID relationships, substituting stable lab pseudonyms for host/user identifiers. Remove secrets, script contents unrelated to the marker, real addresses and personal paths. Pattern scans cannot replace manual review.
+
+```text
+python scripts/validate_evidence.py
+python scripts/validate_evidence.py --require-complete
+```
+
+The first command checks bookkeeping and file integrity while accepting honestly unexecuted cases. The second fails until all sixteen cases are PASS. Neither command authenticates a reviewer or proves an artifact's interpretation; independent review remains required. [index.json](evidence/index.json) records every live case as NOT RUN; implementation unit tests are tracked separately and do not change these statuses.

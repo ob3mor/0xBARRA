@@ -1,0 +1,274 @@
+[
+  {
+    "test_id": "T01",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "Marker command exits 0; exact host/user/time/process identity found in source; expected provider is recorded",
+    "actual": null,
+    "synthetic": false,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  },
+  {
+    "test_id": "T02",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "echo COMMANDSHIELD_BENIGN exits 0; source process/parent and time match",
+    "actual": null,
+    "synthetic": false,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  },
+  {
+    "test_id": "T03",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "Harmless marker has source Event 1, parent fields and installed config/version recorded",
+    "actual": null,
+    "synthetic": false,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  },
+  {
+    "test_id": "T04",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "Each source tuple host/channel/record_id/event.code matches indexed document within recorded 120-second test window",
+    "actual": null,
+    "synthetic": false,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  },
+  {
+    "test_id": "T05",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "Reviewed installed rule generates alert linked to fixture ID during recorded test window",
+    "actual": null,
+    "synthetic": true,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  },
+  {
+    "test_id": "T06",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "Installed rule completes successfully with no matching alert for benign fixture in full window",
+    "actual": null,
+    "synthetic": true,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  },
+  {
+    "test_id": "T07",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "Actual successful rule run matches unusual parent case and excludes ordinary explorer parent case",
+    "actual": null,
+    "synthetic": true,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  },
+  {
+    "test_id": "T08",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "Actual query distinguishes provider-spawned shell from inventory client; no wmic.exe requirement",
+    "actual": null,
+    "synthetic": true,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  },
+  {
+    "test_id": "T09",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "Actual rule correlates recorded host/time/service evidence and distinguishes reviewed admin context",
+    "actual": null,
+    "synthetic": true,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  },
+  {
+    "test_id": "T10",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "Scoped harmless application runs; matching would-block audit event recorded; legitimate admin access works",
+    "actual": null,
+    "synthetic": false,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  },
+  {
+    "test_id": "T11",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "Reviewed harmless applicable action runs and matching 1122 rule GUID is observed",
+    "actual": null,
+    "synthetic": false,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  },
+  {
+    "test_id": "T12",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "Approved harmless test target blocked by matching policy event; legitimate control operations remain allowed",
+    "actual": null,
+    "synthetic": false,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  },
+  {
+    "test_id": "T13",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "Original per-rule state restored and allowed controls succeed; differences explicitly reviewed",
+    "actual": null,
+    "synthetic": false,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  },
+  {
+    "test_id": "T14",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "For a recorded bounded outage reconcile source and index IDs including duplicates/loss after recovery; approved local block persists while offline",
+    "actual": null,
+    "synthetic": false,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  },
+  {
+    "test_id": "T15",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "Each approved read/edit succeeds and forbidden admin/write operations return authorization denial under that identity",
+    "actual": null,
+    "synthetic": false,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  },
+  {
+    "test_id": "T16",
+    "status": "NOT RUN",
+    "environment": "not recorded",
+    "commit": "not recorded",
+    "command": "not executed",
+    "expected": "Restart preserves marker; separate restore recovers it with TLS and Basic checks; restore target recorded",
+    "actual": null,
+    "synthetic": false,
+    "outcomes": [],
+    "tested_at": null,
+    "evidence": [],
+    "reviewer": null,
+    "limitations": [
+      "Isolated Windows/Elastic test environment or reviewed rules unavailable; no live execution claimed"
+    ]
+  }
+]
