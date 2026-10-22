@@ -189,6 +189,18 @@ def main():
     users, roles, rule_space = [], [], None
     spool = None
     phase = 'initialization'
+    failed_stages=[]
+    def execute(name, callback):
+        try:
+            value=callback()
+            report['checks'][name]=value
+            print(json.dumps({'check':name,'status':'PASS'}),flush=True)
+            return value
+        except Exception as error:
+            failed_stages.append(name)
+            report['checks'][name]={'status':'FAIL','error_type':type(error).__name__,'http_status':getattr(error,'status',None)}
+            print(json.dumps({'check':name,**report['checks'][name]}),flush=True)
+            return None
     try:
         print('Validating actual redacted source records',flush=True)
         source = []
@@ -246,18 +258,22 @@ def main():
             client.request('/'+index+'/_doc/'+identity(event)+'?refresh=wait_for','PUT',event)
         client.request('/api/spaces/space','POST',{'id':space,'name':'CommandShield operational validation'},kibana=True)
         rule_space = space
-        report['checks']['scheduled_rules']=scheduled_rules(client,index,space,args.output)
+        execute('scheduled_rules',lambda:scheduled_rules(client,index,space,args.output))
         phase = 'measured false-positive refinement'
         tune_spec=importlib.util.spec_from_file_location('tune_lab',ROOT/'detection/rules/tune_lab.py')
         tune=importlib.util.module_from_spec(tune_spec);tune_spec.loader.exec_module(tune)
-        report['checks']['tuning']=tune.run(client,index,space,json.loads((ROOT/'detection/rules/candidates.json').read_text()),fixtures,mappings())
+        execute('tuning',lambda:tune.run(client,index,space,json.loads((ROOT/'detection/rules/candidates.json').read_text()),fixtures,mappings()))
         phase = 'dashboard export and import'
         spec=importlib.util.spec_from_file_location('dashboard_provision',ROOT/'dashboards/provision.py')
         module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
-        report['checks']['dashboard']=module.provision(client,index,space,args.output,report['checks']['scheduled_rules']['alert_index'],create_space=False)
+        dashboard=execute('dashboard',lambda:module.provision(client,index,space,args.output,'.alerts-security.alerts-'+space,create_space=False))
         phase = 'RBAC'
-        role_result,users,roles = provision_roles(client,index,space,report['checks']['dashboard']['dashboard_id'])
-        report['checks']['rbac']={'status':'PASS','personas':role_result,'scope':'unique test space/index only'}
+        def roles_check():
+            nonlocal users,roles
+            role_result,users,roles=provision_roles(client,index,space,dashboard['dashboard_id'])
+            return {'status':'PASS','personas':role_result,'scope':'unique test space/index only'}
+        if dashboard:execute('rbac',roles_check)
+        else:report['checks']['rbac']={'status':'NOT RUN','reason':'Dashboard prerequisite failed'}
         phase = 'snapshot and restore'
         client.request('/_snapshot/'+repo,'PUT',{'type':'fs','settings':{'location':repo}})
         snapshot=client.request('/_snapshot/'+repo+'/sample?wait_for_completion=true','PUT',{'indices':index,'include_global_state':False})
@@ -292,9 +308,12 @@ def main():
         if client.request('/'+index+'/_count')['count']!=total:raise ValueError('Indexed data did not survive service restart')
         if client.request('/_license')['license']['type']!='basic':raise ValueError('Basic license changed after restart')
         client.prefix='/s/'+space
-        client.request('/api/saved_objects/dashboard/'+report['checks']['dashboard']['dashboard_id'],kibana=True)
+        if dashboard:client.request('/api/saved_objects/dashboard/'+dashboard['dashboard_id'],kibana=True)
         client.prefix=''
-        report['checks']['restart_persistence']={'status':'PASS','documents_retained':total,'dashboard_retained':True,'basic_retained':True}
+        report['checks']['restart_persistence']={'status':'PASS','documents_retained':total,'dashboard_retained':bool(dashboard),'basic_retained':True}
+        if failed_stages:
+            report['failed_checks']=failed_stages
+            raise ValueError('One or more independent operational checks failed; inspect per-check statuses')
         report['status']='PASS'
     except Exception as error:
         report['status']='FAIL'
