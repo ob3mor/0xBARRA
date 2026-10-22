@@ -22,7 +22,9 @@ def main():
         if condition:cases[case]={'execution_status':'PASS','proof':proof,'review_status':'AWAITING INDEPENDENT REVIEW'}
     passed('T01',source_checks.get('Security')=='PASS' and source_checks.get('Microsoft-Windows-PowerShell/Operational')=='PASS','Actual benign PowerShell source observations and successful command exit in disposable Windows job')
     passed('T02',source_checks.get('Security')=='PASS' and source_checks.get('Microsoft-Windows-Sysmon/Operational')=='PASS','Actual benign CMD process observations and successful command exit')
-    passed('T03',source_checks.get('Microsoft-Windows-Sysmon/Operational')=='PASS','Authenticode/schema-validated Sysmon process source records; source-to-ECS parent fields retained where supplied')
+    source_events=[json.loads(line) for path in args.source.rglob('*.ndjson') for line in path.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
+    has_parent=any(e.get('event',{}).get('code')=='1' and e.get('process',{}).get('parent',{}).get('name') for e in source_events)
+    passed('T03',source_checks.get('Microsoft-Windows-Sysmon/Operational')=='PASS' and has_parent,'Authenticode/schema-validated actual Sysmon Event 1 source with observed parent process name')
     scheduled=checks.get('scheduled_rules',{}).get('status')=='PASS'
     for case in ('T05','T06','T07','T08','T09'):passed(case,scheduled,'Actual persisted/scheduled Kibana rules matched intended labelled synthetic controls after successful execution; no unexpected fixture IDs')
     passed('T10',policy_checks.get('AppLocker AuditOnly')=='PASS','Benign scoped action allowed with actual matching AppLocker 8003 record')

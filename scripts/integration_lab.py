@@ -12,6 +12,7 @@ import sys
 import time
 import urllib.error
 import uuid
+from urllib.parse import quote
 
 if __package__ in (None, ''):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -47,6 +48,24 @@ def mappings():
             'commandshield': {'properties': {'synthetic': {'type': 'boolean'}, 'fixture_id': keyword, 'origin': keyword, 'policy_outcome': keyword}}}}
 
 
+def alert_fixture_ids(client, source, source_index, alert_index, depth=0):
+    """Sequence summary alerts carry ancestors, not copied custom source fields."""
+    direct=field(source,'commandshield.fixture_id')
+    if isinstance(direct,str):return {direct}
+    if depth>=3:raise ValueError('Alert ancestry exceeded the reviewed depth')
+    ancestors=field(source,'kibana.alert.ancestors')
+    if not isinstance(ancestors,list) or not ancestors or len(ancestors)>100:
+        raise ValueError('Alert has no bounded source ancestry')
+    fixtures=set()
+    for ancestor in ancestors:
+        index=ancestor.get('index')
+        if index!=source_index and index!=alert_index and not str(index).startswith('.internal.alerts-security.alerts-'):
+            raise ValueError('Alert ancestry points outside the test indices')
+        document=client.request('/'+quote(index,safe='')+'/_doc/'+quote(ancestor['id'],safe=''))['_source']
+        fixtures.update(alert_fixture_ids(client,document,source_index,alert_index,depth+1))
+    return fixtures
+
+
 def scheduled_rules(client, index, space, output):
     client.prefix = '/s/' + space
     definitions = json.loads((ROOT/'detection/rules/candidates.json').read_text())
@@ -70,12 +89,13 @@ def scheduled_rules(client, index, space, output):
                                          '_source':['commandshield.fixture_id','kibana.alert.rule.rule_id','kibana.alert.ancestors','kibana.alert.severity']})
                 hits = result['hits']['hits']
                 if hits:
-                    ids = {field(hit['_source'],'commandshield.fixture_id') for hit in hits}
-                    if ids != {fixture}:
-                        print(json.dumps({'rule_id':rule_id,'unexpected_fixture_ids':[x if isinstance(x,str) and x in {event['commandshield']['fixture_id'] for event in [json.loads(line) for line in (ROOT/'detection/scenarios.ndjson').read_text().splitlines()]} else 'unavailable' for x in ids]}),flush=True)
+                    ids=set().union(*(alert_fixture_ids(client,hit['_source'],index,alert_index) for hit in hits))
+                    intended={fixture,'PSEXEC-SERVICE-POS-01'} if fixture=='PSEXEC-POS-01' else {fixture}
+                    if ids != intended:
+                        print(json.dumps({'rule_id':rule_id,'fixture_match':'unexpected source ancestry'}),flush=True)
                         raise ValueError('A scheduled rule matched an unexpected or negative fixture')
                     severity=field(hits[0]['_source'],'kibana.alert.severity')
-                    matches[rule_id] = {'fixture_id':fixture, 'alerts':len(hits), 'severity':None if severity is MISSING else severity}
+                    matches[rule_id] = {'fixture_id':fixture, 'correlated_fixture_ids':sorted(ids), 'alerts':len(hits), 'severity':None if severity is MISSING else severity}
             if len(matches) == len(created):
                 break
             print(f'Waiting for scheduled rules: {len(matches)}/{len(created)} observed', flush=True)

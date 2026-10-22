@@ -70,6 +70,39 @@ class CollectorTests(unittest.TestCase):
                     spool.flush(Receiver(), target)
             spool.close()
 
+    def test_byte_bound_rolls_back_batch_and_releases_delivered_space(self):
+        with tempfile.TemporaryDirectory() as directory:
+            size=len(json.dumps(self.events[0],sort_keys=True,separators=(',',':')).encode())
+            spool=Spool(Path(directory)/'spool.db',max_payload_bytes=size,max_event_bytes=size)
+            with self.assertRaises(BufferError):
+                spool.enqueue(self.events[:2])
+            self.assertEqual(spool.pending(),0)
+            spool.enqueue(self.events[:1])
+            spool.enqueue(self.events[:1])
+            spool.flush(Receiver(),'commandshield-test')
+            spool.prune_delivered()
+            spool.enqueue(self.events[:1])
+            self.assertEqual(spool.pending(),1)
+            spool.close()
+
+    def test_private_source_contract_service_policy_and_scripts(self):
+        from scripts.check_ecs import check_event
+        spec=importlib.util.spec_from_file_location('normalize_windows',ROOT/'logging/elastic/normalize_windows.py')
+        mapper=importlib.util.module_from_spec(spec);spec.loader.exec_module(mapper)
+        raw={'timestamp':'2026-01-01T00:00:00Z','computer':'PRIVATE-HOST','record_id':17,'data':{}}
+        for channel,provider,code,data in (
+            ('Security','Microsoft-Windows-Security-Auditing','4697',{'ServiceName':'LabService','ServiceFileName':r'C:\private\service.exe'}),
+            ('System','Service Control Manager','7045',{'ServiceName':'LabService','ImagePath':r'C:\private\service.exe'}),
+            ('Microsoft-Windows-AppLocker/MSI and Script','Microsoft-Windows-AppLocker','8007',{}),
+            ('Microsoft-Windows-Windows Defender/Operational','Microsoft-Windows-Windows Defender','1122',{}),
+            ('Microsoft-Windows-PowerShell/Operational','Microsoft-Windows-PowerShell','4104',{'ScriptBlockText':'private original script'})):
+            record=dict(raw,channel=channel,provider=provider,code=code,data=data)
+            event=mapper.normalize(record,private_live=True)
+            self.assertEqual(check_event(event)[0],[])
+            self.assertEqual(event['host']['name'],'PRIVATE-HOST')
+            self.assertFalse(event['commandshield']['synthetic'])
+            with self.assertRaises(ValueError):mapper.normalize(record)
+
     def test_source_mapper_never_exports_identity_or_raw_script(self):
         spec = importlib.util.spec_from_file_location('normalize_windows', ROOT / 'logging/elastic/normalize_windows.py')
         mapper = importlib.util.module_from_spec(spec)

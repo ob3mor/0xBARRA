@@ -39,27 +39,37 @@ def identity(event):
 
 
 class Spool:
-    def __init__(self, path, capacity=10000):
+    def __init__(self, path, capacity=10000, max_payload_bytes=64*1024*1024, max_event_bytes=1024*1024):
+        if min(capacity, max_payload_bytes, max_event_bytes) < 1:
+            raise ValueError('Spool bounds must be positive')
         self.db = sqlite3.connect(path)
         self.db.execute('PRAGMA journal_mode=WAL')
         self.db.execute('PRAGMA synchronous=FULL')
         self.db.execute('CREATE TABLE IF NOT EXISTS queue (id TEXT PRIMARY KEY, payload TEXT NOT NULL, delivered INTEGER NOT NULL DEFAULT 0)')
         self.db.commit()
         self.capacity = capacity
+        self.max_payload_bytes, self.max_event_bytes = max_payload_bytes, max_event_bytes
 
     def enqueue(self, events):
         with self.db:
+            # Serialize the capacity check and insertion across collector processes.
+            self.db.execute('BEGIN IMMEDIATE')
+            size = self.db.execute('SELECT COALESCE(SUM(length(CAST(payload AS BLOB))),0) FROM queue').fetchone()[0]
             for event in events:
                 event_id = identity(event)
                 payload = json.dumps(event, sort_keys=True, separators=(',', ':'))
+                payload_size = len(payload.encode('utf-8'))
                 existing = self.db.execute('SELECT payload FROM queue WHERE id=?', (event_id,)).fetchone()
                 if existing:
                     if existing[0] != payload:
                         raise ValueError('Source identity reused with different payload; refusing silent replacement')
                     continue
+                if payload_size > self.max_event_bytes or size + payload_size > self.max_payload_bytes:
+                    raise BufferError('Spool payload byte bound reached; transaction was not committed')
                 if self.db.execute('SELECT COUNT(*) FROM queue').fetchone()[0] >= self.capacity:
                     raise BufferError('Spool capacity reached; no data was silently dropped')
                 self.db.execute('INSERT INTO queue(id,payload) VALUES (?,?)', (event_id, payload))
+                size += payload_size
 
     def pending(self):
         return self.db.execute('SELECT COUNT(*) FROM queue WHERE delivered=0').fetchone()[0]
