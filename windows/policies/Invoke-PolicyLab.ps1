@@ -27,6 +27,11 @@ $converterTask = Get-ScheduledTask -TaskPath '\Microsoft\Windows\AppID\' -ErrorA
     $_.TaskName -match 'PolicyConverter' -and @($_.Actions | Where-Object { $_.Execute -match 'appidpolicyconverter\.exe$' }).Count -gt 0
 } | Select-Object -First 1
 $converterWasDisabled = $null -ne $converterTask -and $converterTask.State -eq 'Disabled'
+$driverServices = @{}
+foreach ($serviceName in @('AppID','AppIDSvc','AppLockerFltr')) {
+    $service = Get-Service $serviceName -ErrorAction SilentlyContinue
+    if ($null -ne $service) { $driverServices[$serviceName] = [string]$service.Status }
+}
 
 function Invoke-PolicyConversion {
     if ($null -eq $converterTask) { return }
@@ -53,7 +58,14 @@ function Invoke-LabExecutable([string]$Path, [PSCredential]$Credential, [string]
     try {
         $p = Start-Process -FilePath $Path -ArgumentList '/c echo COMMANDSHIELD_POLICY_MARKER' -Credential $Credential -WorkingDirectory $root -WindowStyle Hidden -PassThru -Wait -RedirectStandardOutput $stdout -RedirectStandardError $stderr
         return ($p.ExitCode -eq 0 -and (Test-Path $stdout) -and (Get-Content $stdout -Raw).Contains('COMMANDSHIELD_POLICY_MARKER'))
-    } catch { return $false }
+    } catch {
+        if ($Label -eq 'restored') {
+            $nativeCode = $null
+            if ($_.Exception.PSObject.Properties['NativeErrorCode']) { $nativeCode=$_.Exception.NativeErrorCode }
+            Write-LabJson @{stage=$Label;error_type=$_.Exception.GetType().Name;hresult=$_.Exception.HResult;native_error_code=$nativeCode} (Join-Path $safe 'restore-launch-diagnostic.json')
+        }
+        return $false
+    }
 }
 
 try {
@@ -198,6 +210,26 @@ try {
                 Start-Sleep -Seconds 3
                 $targetRestored = Invoke-LabExecutable $exe $credential 'restored'
             } while (-not $targetRestored -and (Get-Date) -lt $deadline)
+            if (-not $targetRestored) {
+                # Microsoft's local-policy removal procedure also stops the AppID
+                # runtime. Never alter startup configuration or delete system files.
+                & "$env:SystemRoot\System32\appidtel.exe" stop | Out-Null
+                $refreshResults = @{}
+                foreach ($serviceName in @('AppLockerFltr','AppIDSvc','AppID')) {
+                    if ($driverServices.ContainsKey($serviceName)) {
+                        & sc.exe stop $serviceName | Out-Null
+                        $refreshResults[$serviceName] = $LASTEXITCODE
+                    }
+                }
+                foreach ($serviceName in @('AppID','AppIDSvc','AppLockerFltr')) {
+                    if ($driverServices.ContainsKey($serviceName) -and $driverServices[$serviceName] -eq 'Running') {
+                        Start-Service $serviceName -ErrorAction Stop
+                    }
+                }
+                Write-LabJson @{stop_return_codes=$refreshResults;converter_last_result=$(if($converterTask){(Get-ScheduledTaskInfo -TaskName $converterTask.TaskName -TaskPath $converterTask.TaskPath).LastTaskResult}else{$null})} (Join-Path $safe 'rollback-refresh.json')
+                Start-Sleep -Seconds 5
+                $targetRestored = Invoke-LabExecutable $exe $credential 'restored'
+            }
             if ((Get-PolicyFingerprint (Get-AppLockerPolicy -Local -Xml)) -ne (Get-PolicyFingerprint $beforeXml)) { throw 'AppLocker baseline mismatch' }
             if ((Get-PolicyFingerprint (Get-AppLockerPolicy -Effective -Xml)) -ne (Get-PolicyFingerprint $beforeEffectiveXml)) { throw 'Effective AppLocker baseline mismatch' }
             if (-not $targetRestored) { throw 'Restored target did not run' }
