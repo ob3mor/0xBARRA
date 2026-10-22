@@ -1,0 +1,9 @@
+# PowerShell investigation
+
+Apply the [shared triage/preservation workflow](README.md) and [H-PS](../../detection/hunting-hypotheses.md). Start with the alert interval, host/account and source identity. A candidate Discover KQL pivot is `process.name : ("powershell.exe" or "pwsh.exe")`; add the actual host and UTC interval through the UI. Validate the chosen data view and query against the installed stack before relying on a result.
+
+Inspect 4688/Sysmon 1 command line and parent, then correlate 4104 from the correct Windows PowerShell or PowerShell Core provider. Do not require command_line on 4104. Where script blocks are split, reassemble only matching script-block IDs with sequence metadata; preserve originals privately. Decode an encoded argument only as text in an offline viewer; never execute the decoded content. Encoding and execution-policy flags alone are not a malicious verdict.
+
+Ask whether an approved automation job, login script, software installer or administrator explains this account/host/parent/time. Check the approved script identity and signer/hash when present. A ticket match without matching time and executable provenance is incomplete. Escalate unexplained document-app ancestry plus corroborating unauthorized activity or suspicious script contents; request more evidence when parent or script context is unavailable.
+
+SYNTHETIC sample decision: PS-POS-01 describes winword.exe launching an encoded harmless marker. Observed: process string and parent in an invented fixture. Inference: ancestry warrants follow-up. Disposition: needs more evidence; no authorization, real source record or endpoint outcome is supplied. PS-NEG-01 is a benign design control, not a real closed incident. Preserve fixture ID and intended-review label; QA T05/T06 still requires actual rule execution.

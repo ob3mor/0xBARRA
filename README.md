@@ -2,7 +2,7 @@
 
 Windows threat hunting and controlled local hardening for PowerShell, CMD, WMI and PsExec. Windows GPO/AppLocker/Defender ASR provide local prevention; Sysmon and Windows event channels feed Elastic Basic for investigation. Elastic outages do not disable local policies.
 
-This repository contains an executable foundation and contributor handoff. Endpoint policies, production rules and dashboard evidence still require the isolated lab validation listed in [verification](docs/verification.md). It does not promise to block every malicious command.
+This repository contains an executable foundation, read-only registry inspector, ECS quality/evidence validators, hunting scenarios and investigation playbooks. Endpoint policies, production rules and dashboard evidence still require the isolated lab validation listed in [verification](docs/verification.md). It does not promise to block every malicious command.
 
 ## Start here
 
@@ -13,6 +13,8 @@ python -m venv .venv
 .venv\Scripts\python -m pip install -r requirements-dev.txt
 .venv\Scripts\python -m unittest discover -s tests -v
 .venv\Scripts\python scripts/validate_samples.py
+.venv\Scripts\python scripts/check_ecs.py detection/scenarios.ndjson
+.venv\Scripts\python scripts/validate_evidence.py
 .venv\Scripts\python scripts/validate_repository.py
 ```
 
@@ -45,7 +47,15 @@ Kibana: https://localhost:5601. Elasticsearch: https://localhost:9200. The initi
 | tests/, docs/playbooks/ | Test matrix, evidence and QA | Mariam |
 | dashboards/ | Kibana dashboard specification and later verified export | Omar |
 
-[Scope](docs/scope.md) · [Architecture](docs/ARCHITECTURE.md) · [Contributor workflow](docs/WORKFLOW.md) · [Task index](docs/TASKS.md) · [Endpoint onboarding](docs/endpoint-onboarding.md) · [Rollback](docs/rollback.md) · [QA matrix](tests/test-matrix.md) · [Security](SECURITY.md)
+[Scope](docs/scope.md) · [Architecture](docs/ARCHITECTURE.md) · [Contributor workflow](docs/WORKFLOW.md) · [Task index](docs/TASKS.md) · [Endpoint onboarding](docs/endpoint-onboarding.md) · [Rollback](docs/rollback.md) · [QA matrix](tests/test-matrix.md) · [Dashboard specification](dashboards/README.md) · [RBAC](docs/rbac-matrix.md) · [Security](SECURITY.md)
+
+## Inspect, validate and investigate
+
+[Local GPO/AppLocker/Defender ASR](windows/policies/README.md) define Windows prevention independently of Elastic. [Sysmon](logging/sysmon/README.md) and [Windows audit logging](windows/logging/README.md) provide source telemetry; the [collector fallback](logging/elastic/winlogbeat.yml.example) forwards it over verified TLS, with ECS pipeline verification still required. No policy changes should be run on a primary workstation.
+
+Use the [read-only Windows registry inspector](windows/inspection/README.md) to export JSON/CSV configuration observations. It never claims effective enforcement from registry presence. Use the [ECS checker](tests/ecs/README.md) on redacted NDJSON to report missing fields without echoing event values. [Four hunting hypotheses and ten labelled synthetic documents](detection/hunting-hypotheses.md) feed the [disabled EQL candidates](detection/rules/README.md) and [investigation playbooks](docs/playbooks/README.md).
+
+The [sixteen-case acceptance specification](tests/cases.json) separates allowed, audited, blocked and detected outcomes. [Evidence bookkeeping](tests/evidence/README.md) checks coverage, hashes and review metadata; `python scripts/validate_evidence.py --require-complete` fails until every live case is PASS. All live case entries currently remain NOT RUN; passing implementation tests do not change them. Dashboard, RBAC provisioning and original Windows audit/block evidence remain outstanding, so this README makes no integrated success claim.
 
 Board: [CommandShield Trello](https://trello.com/b/DoZMxplJ/commandshield-elastic-security-threat-hunting-windows-hardening).
 
