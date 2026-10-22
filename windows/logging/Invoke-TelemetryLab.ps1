@@ -26,6 +26,21 @@ $sysmonInstalled = $false
 $records = [Collections.Generic.List[object]]::new()
 $checks = [Collections.Generic.List[object]]::new()
 $rollback = $false
+$stage = 'logging configuration'
+function Invoke-Sysmon([string[]]$Arguments, [string]$Label) {
+    $out = Join-Path $private "$Label.stdout.txt"
+    $err = Join-Path $private "$Label.stderr.txt"
+    $p = Start-Process -FilePath $sysmon -ArgumentList $Arguments -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+    if ($p.ExitCode -ne 0) { throw "Sysmon $Label returned a nonzero exit status." }
+    return ((Get-Content $out -Raw) + (Get-Content $err -Raw))
+}
+function Get-AuditState([string]$Path) {
+    # Compare effective policy bitfields, not export formatting or localized labels.
+    @(Import-Csv -LiteralPath $Path | ForEach-Object {
+        if (-not $_.PSObject.Properties['Subcategory GUID'] -or -not $_.PSObject.Properties['Setting Value']) { throw 'Unsupported audit backup schema.' }
+        '{0}|{1}|{2}' -f $_.'Policy Target', $_.'Subcategory GUID', $_.'Setting Value'
+    } | Sort-Object)
+}
 try {
     & auditpol.exe /set '/subcategory:{0CCE922B-69AE-11D9-BED3-505054503030}' /success:enable | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Cannot enable Process Creation audit.' }
@@ -34,13 +49,15 @@ try {
         New-ItemProperty -Path $value.Path -Name $value.Name -PropertyType DWord -Value 1 -Force | Out-Null
     }
     if (Get-Service -Name 'Sysmon*' -ErrorAction SilentlyContinue) { throw 'Refusing to replace a pre-existing Sysmon installation.' }
+    $stage = 'Sysmon download and signature'
     $archive = Join-Path $private 'Sysmon.zip'
     Invoke-WebRequest 'https://download.sysinternals.com/files/Sysmon.zip' -OutFile $archive -UseBasicParsing
     Expand-Archive -LiteralPath $archive -DestinationPath (Join-Path $private 'sysmon')
     $sysmon = Join-Path $private 'sysmon/Sysmon64.exe'
     $signature = Get-AuthenticodeSignature -LiteralPath $sysmon
     if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Microsoft Corporation') { throw 'Sysmon signature/publisher verification failed.' }
-    $schema = & $sysmon -accepteula -s 2>&1 | Out-String
+    $stage = 'Sysmon schema'
+    $schema = Invoke-Sysmon @('-accepteula','-s') 'schema'
     if ($schema -notmatch '<manifest schemaversion="([\d.]+)"') {
         if ($schema -notmatch 'schemaversion="([\d.]+)"') { throw 'Cannot determine installed Sysmon schema version.' }
     }
@@ -52,9 +69,10 @@ try {
 <RegistryEvent onmatch="include"><TargetObject condition="contains">CommandShieldLab</TargetObject></RegistryEvent>
 </EventFiltering></Sysmon>
 "@ | Set-Content -LiteralPath $config -Encoding UTF8
-    & $sysmon -accepteula -i $config 2>&1 | Out-File (Join-Path $private 'sysmon-install.txt')
-    if ($LASTEXITCODE -ne 0) { throw 'Sysmon did not accept the generated configuration.' }
+    $stage = 'Sysmon installation'
+    Invoke-Sysmon @('-accepteula','-i',('"' + $config + '"')) 'install' | Out-Null
     $sysmonInstalled = $true
+    $stage = 'benign command execution'
     & powershell.exe -NoProfile -NonInteractive -Command "Write-Output '$marker'" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Benign PowerShell command failed.' }
     & cmd.exe /c "echo $marker" | Out-Null
@@ -68,6 +86,7 @@ try {
         @{Name='Microsoft-Windows-Sysmon/Operational'; Id=1; Required=$true},
         @{Name='PowerShellCore/Operational'; Id=4104; Required=$false}
     )
+    $stage = 'source collection'
     foreach ($source in $sources) {
         $found = @(Get-WinEvent -FilterHashtable @{LogName=$source.Name; Id=$source.Id; StartTime=$started} -ErrorAction SilentlyContinue | Where-Object { $_.ToXml().Contains($marker) })
         foreach ($event in $found) {
@@ -89,18 +108,20 @@ try {
         started_at=$started.ToUniversalTime().ToString('o'); checks=$checks.ToArray();
         source_records=$records.Count; synthetic=$false; limitations=@('Only generated benign marker events are exported','No snapshot recovery or teammate environment is claimed')
     } (Join-Path $safe 'telemetry-summary.json')
+} catch {
+    Write-LabJson @{status='FAIL';stage=$stage;error_type=$_.Exception.GetType().Name} (Join-Path $safe 'telemetry-error.json')
+    throw
 } finally {
     if ($sysmonInstalled) {
-        & $sysmon -u force 2>&1 | Out-File (Join-Path $private 'sysmon-uninstall.txt')
-        if ($LASTEXITCODE -ne 0) { throw 'Sysmon uninstall failed; disposable runner cleanup is required.' }
+        Invoke-Sysmon @('-u','force') 'uninstall' | Out-Null
     }
     foreach ($value in $values) { Restore-RegistryValue $value }
     & auditpol.exe /restore /file:$auditPath | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Advanced audit policy restore failed.' }
     & auditpol.exe /backup /file:$auditAfter | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Cannot verify restored audit policy.' }
-    $before = @(Get-Content -LiteralPath $auditPath | Where-Object { $_.Trim() })
-    $after = @(Get-Content -LiteralPath $auditAfter | Where-Object { $_.Trim() })
+    $before = Get-AuditState $auditPath
+    $after = Get-AuditState $auditAfter
     if (Compare-Object $before $after) { throw 'Restored audit policy differs from the baseline.' }
     $rollback = $true
     Write-LabJson @{registry_values_restored=$true; audit_policy_restored=$rollback; sysmon_removed=$sysmonInstalled;
