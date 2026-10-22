@@ -31,8 +31,12 @@ function Invoke-Sysmon([string[]]$Arguments, [string]$Label) {
     $out = Join-Path $private "$Label.stdout.txt"
     $err = Join-Path $private "$Label.stderr.txt"
     $p = Start-Process -FilePath $sysmon -ArgumentList $Arguments -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+    $text = ((Get-Content $out -Raw) + (Get-Content $err -Raw))
+    if ($Label -eq 'schema') {
+        Write-LabJson @{exit_code=$p.ExitCode; public_schema_prefix=$text.Substring(0,[Math]::Min(1200,$text.Length))} (Join-Path $safe 'sysmon-schema-diagnostic.json')
+    }
     if ($p.ExitCode -ne 0) { throw "Sysmon $Label returned a nonzero exit status." }
-    return ((Get-Content $out -Raw) + (Get-Content $err -Raw))
+    return $text
 }
 function Get-AuditState([string]$Path) {
     # Compare effective policy bitfields, not export formatting or localized labels.
@@ -109,7 +113,8 @@ try {
         source_records=$records.Count; synthetic=$false; limitations=@('Only generated benign marker events are exported','No snapshot recovery or teammate environment is claimed')
     } (Join-Path $safe 'telemetry-summary.json')
 } catch {
-    Write-LabJson @{status='FAIL';stage=$stage;error_type=$_.Exception.GetType().Name} (Join-Path $safe 'telemetry-error.json')
+    Write-LabJson @{status='FAIL';stage=$stage;error_type=$_.Exception.GetType().Name;
+        reason=$(if($stage -eq 'Sysmon schema'){$_.Exception.Message}else{'See stage; raw diagnostic remains private'})} (Join-Path $safe 'telemetry-error.json')
     throw
 } finally {
     if ($sysmonInstalled) {
@@ -122,7 +127,12 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Cannot verify restored audit policy.' }
     $before = Get-AuditState $auditPath
     $after = Get-AuditState $auditAfter
-    if (Compare-Object $before $after) { throw 'Restored audit policy differs from the baseline.' }
+    $differences = @(Compare-Object $before $after)
+    if ($differences.Count) {
+        $safeDiff = @($differences | ForEach-Object { $parts=$_.InputObject.Split('|'); @{subcategory_guid=$parts[1];setting_value=$parts[2];side=$_.SideIndicator} })
+        Write-LabJson @{status='FAIL';differences=$safeDiff} (Join-Path $safe 'audit-restore-diagnostic.json')
+        throw 'Restored audit policy differs from the baseline.'
+    }
     $rollback = $true
     Write-LabJson @{registry_values_restored=$true; audit_policy_restored=$rollback; sysmon_removed=$sysmonInstalled;
         verified_at=[DateTime]::UtcNow.ToString('o')} (Join-Path $safe 'telemetry-rollback.json')

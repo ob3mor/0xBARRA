@@ -20,6 +20,7 @@ jobs:
           ./windows/logging/Invoke-TelemetryLab.ps1 -ConfirmIsolatedLab -OutputDirectory "$env:RUNNER_TEMP/commandshield-telemetry"
           python logging/elastic/normalize_windows.py "$env:RUNNER_TEMP/commandshield-telemetry/private/source-records.json" "$env:RUNNER_TEMP/commandshield-telemetry/redacted/source-events.ndjson"
       - name: Audit and narrow policy enforcement with exact rollback
+        if: always()
         shell: powershell
         run: ./windows/policies/Invoke-PolicyLab.ps1 -ConfirmIsolatedLab -OutputDirectory "$env:RUNNER_TEMP/commandshield-policy"
       - name: Upload only allowlist-redacted evidence
@@ -32,3 +33,34 @@ jobs:
             ${{ runner.temp }}/commandshield-policy/redacted/*
           retention-days: 1
           if-no-files-found: error
+  integration:
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with: {python-version: '3.12'}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: windows-lab-redacted
+          path: tests/evidence/private/windows-source
+      - name: Start isolated authenticated Basic stack
+        run: |
+          sudo sysctl -w vm.max_map_count=1048576
+          python scripts/init_local.py
+          docker compose --env-file infra/local/.env -f infra/local/compose.yaml up -d --wait --wait-timeout 600
+          python scripts/smoke_local.py
+      - name: Actual source delivery, outage, rules, RBAC, dashboard and restore
+        run: python scripts/integration_lab.py --run --source tests/evidence/private/windows-source --output tests/evidence/private/integration-redacted
+      - name: Upload real redacted operational exports and summaries
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: integration-lab-redacted
+          path: tests/evidence/private/integration-redacted/*
+          retention-days: 1
+          if-no-files-found: warn
+      - name: Destroy only this disposable runner stack
+        if: always()
+        run: docker compose --env-file infra/local/.env -f infra/local/compose.yaml down -v --remove-orphans

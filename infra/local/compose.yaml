@@ -15,6 +15,7 @@ services:
     volumes:
       - certs:/certs
       - runtime_secrets:/runtime-secrets
+      - snapshots:/snapshots
       - ./init-certs.sh:/opt/commandshield/init-certs.sh:ro
       - ./instances.yml:/opt/commandshield/instances.yml:ro
     restart: "no"
@@ -31,6 +32,7 @@ services:
       xpack.security.enabled: "true"
       xpack.license.self_generated.type: basic
       xpack.ml.enabled: "false"
+      path.repo: /usr/share/elasticsearch/snapshots
       xpack.security.http.ssl.enabled: "true"
       xpack.security.http.ssl.key: certs/elasticsearch/elasticsearch.key
       xpack.security.http.ssl.certificate: certs/elasticsearch/elasticsearch.crt
@@ -46,6 +48,7 @@ services:
       - "127.0.0.1:9200:9200"
     volumes:
       - esdata:/usr/share/elasticsearch/data
+      - snapshots:/usr/share/elasticsearch/snapshots
       - certs:/usr/share/elasticsearch/config/certs:ro
       - runtime_secrets:/run/commandshield-secrets:ro
     mem_limit: ${ES_MEM_LIMIT:-2g}
@@ -105,6 +108,7 @@ volumes:
   runtime_secrets:
   esdata:
   kibanadata:
+  snapshots:
 
 secrets:
   elastic_password:

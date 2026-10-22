@@ -1,0 +1,269 @@
+"""Disposable local integration: actual redacted source, durable replay, RBAC, rules, exports and restore."""
+import argparse
+import base64
+import datetime as dt
+import importlib.util
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import sys
+import time
+import urllib.error
+import uuid
+
+if __package__ in (None, ''):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts.check_ecs import check_event
+from scripts.collector import Spool, identity
+from scripts.elastic_client import ApiError, Client, multipart_file
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def compose(*args):
+    subprocess.run(['docker', 'compose', '--env-file', str(ROOT/'infra/local/.env'), '-f', str(ROOT/'infra/local/compose.yaml'), *args],
+                   check=True, capture_output=True, timeout=700)
+
+
+def forbid(client, path, method='GET', body=None, kibana=False):
+    try:
+        client.request(path, method, body, kibana=kibana)
+    except ApiError as error:
+        if error.status == 403:
+            return
+        raise
+    raise ValueError('Forbidden operation unexpectedly succeeded')
+
+
+def mappings():
+    keyword = {'type': 'keyword'}
+    return {'properties': {'@timestamp': {'type': 'date'}, 'host': {'properties': {'name': keyword}},
+            'user': {'properties': {'name': keyword}}, 'event': {'properties': {'code': keyword, 'kind': keyword, 'category': keyword, 'id': keyword}},
+            'winlog': {'properties': {'channel': keyword, 'record_id': keyword}},
+            'process': {'properties': {'name': keyword, 'command_line': keyword, 'parent': {'properties': {'name': keyword}}}},
+            'service': {'properties': {'name': keyword, 'executable': keyword}},
+            'commandshield': {'properties': {'synthetic': {'type': 'boolean'}, 'fixture_id': keyword, 'origin': keyword, 'policy_outcome': keyword}}}}
+
+
+def scheduled_rules(client, index, space, output):
+    client.prefix = '/s/' + space
+    definitions = json.loads((ROOT/'detection/rules/candidates.json').read_text())
+    expected = {'commandshield-cs17-powershell': 'PS-POS-01', 'commandshield-cs18-cmd': 'CMD-POS-01',
+                'commandshield-cs19-wmi': 'WMI-POS-01', 'commandshield-cs19-service': 'PSEXEC-POS-01'}
+    created = []
+    try:
+        # Security initialization creates the actual space-scoped alert storage.
+        client.request('/api/detection_engine/index', 'POST', {}, kibana=True)
+        for definition in definitions:
+            payload = dict(definition, rule_id=space+'-'+definition['rule_id'], index=[index], enabled=True, interval='1m', **{'from':'now-2h'})
+            result = client.request('/api/detection_engine/rules', 'POST', payload, kibana=True)
+            created.append((payload['rule_id'], result['id'], expected[definition['rule_id']]))
+        deadline = time.monotonic() + 240
+        matches = {}
+        alert_index = '.alerts-security.alerts-' + space
+        while time.monotonic() < deadline:
+            for rule_id, object_id, fixture in created:
+                result = client.request(f'/{alert_index}/_search', 'POST', {'size':100, 'query':{'term':{'kibana.alert.rule.rule_id':rule_id}},
+                                         '_source':['commandshield.fixture_id','kibana.alert.rule.rule_id','kibana.alert.ancestors','kibana.alert.severity']})
+                hits = result['hits']['hits']
+                if hits:
+                    ids = {hit['_source'].get('commandshield', {}).get('fixture_id') for hit in hits}
+                    if ids != {fixture}:
+                        raise ValueError('A scheduled rule matched an unexpected or negative fixture')
+                    matches[rule_id] = {'fixture_id':fixture, 'alerts':len(hits), 'severity':hits[0]['_source'].get('kibana',{}).get('alert',{}).get('severity')}
+            if len(matches) == len(created):
+                break
+            print(f'Waiting for scheduled rules: {len(matches)}/{len(created)} observed', flush=True)
+            time.sleep(10)
+        if len(matches) != len(created):
+            # Emit only status strings, not API keys, event data or server error bodies.
+            for rule_id, object_id, fixture in created:
+                state = client.request('/api/detection_engine/rules?rule_id='+rule_id, kibana=True)
+                summary = state.get('execution_summary',{}).get('last_execution',{})
+                print(json.dumps({'rule_id':rule_id,'execution_status':summary.get('status'),'has_alert':rule_id in matches}), flush=True)
+            raise ValueError('Scheduled rule alerts were not all observed within the bounded window')
+        exported = client.request('/api/detection_engine/rules/_export?exclude_export_details=true', 'POST',
+                                  {'objects':[{'rule_id':rule_id} for rule_id,_,_ in created]}, kibana=True, raw=True)
+        for line in exported.splitlines():
+            record = json.loads(line)
+            if record.get('api_key'):
+                raise ValueError('Refusing to publish an export containing an API key')
+        (output/'rules.ndjson').write_bytes(exported)
+        return {'status':'PASS','rules':matches,'exported_rules':len(created),'alert_index':alert_index,
+                'limitations':['Scheduled alerts are based on labelled synthetic inputs, not real malicious activity','Four negative design controls are not a production false-positive rate']}
+    finally:
+        client.prefix = ''
+
+
+def provision_roles(client, index, space):
+    client.prefix = ''
+    features = client.request('/api/features', kibana=True)
+    available = {item['id'] for item in features}
+    discover = next((name for name in ('discover','discover_v2') if name in available), None)
+    dashboard = next((name for name in ('dashboard','dashboard_v2') if name in available), None)
+    security = next((name for name in ('siem','securitySolution') if name in available), None)
+    if not all((discover,dashboard,security)):
+        raise ValueError('Installed release feature IDs need an explicit reviewed mapping')
+    results, users, roles = [], [], []
+    for persona, edit in (('investigator',False),('reviewer',False),('detection-editor',True)):
+        name = space+'-'+persona
+        feature = {discover:['read'], dashboard:['read'], security:['all' if edit else 'read']}
+        role = {'elasticsearch':{'cluster':['manage_own_api_key'] if edit else [],'indices':[{'names':[index,'.alerts-security.alerts-'+space],
+                  'privileges':['read','view_index_metadata'],'allow_restricted_indices':True}]},
+                'kibana':[{'base':[],'feature':feature,'spaces':[space]}]}
+        client.request('/api/security/role/'+name, 'PUT', role, kibana=True)
+        roles.append(name)
+        password = secrets.token_hex(32)+'!Aa1'
+        client.request('/_security/user/'+name, 'PUT', {'password':password,'roles':[name]})
+        users.append(name)
+        actor = client.as_user(name,password)
+        if actor.request('/'+index+'/_count')['count'] < 1:
+            raise ValueError('Read privilege test had no indexed source/control records')
+        forbid(actor, '/'+index+'/_doc/unauthorized', 'PUT', {'message':'forbidden test'})
+        forbid(actor, '/_security/user')
+        actor.prefix = '/s/'+space
+        if not edit:
+            forbid(actor,'/api/saved_objects/dashboard','POST',{'attributes':{'title':'forbidden write'}},kibana=True)
+        results.append({'persona':persona,'read':'PASS','telemetry_write_denied':'PASS','user_admin_denied':'PASS',
+                        'dashboard_write_denied':'PASS' if not edit else 'not part of editor test'})
+    return results, users, roles
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--source', type=Path, required=True)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--run', action='store_true')
+    args = parser.parse_args()
+    if not args.run or os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
+        parser.error('This complete mutation harness requires --run on a disposable GitHub-hosted runner')
+    args.output.mkdir(parents=True,exist_ok=True)
+    client = Client.admin()
+    nonce = uuid.uuid4().hex[:12]
+    index, space, repo = 'commandshield-integration-'+nonce, 'cs-'+nonce, 'commandshield-snapshot-'+nonce
+    report = {'tested_at':dt.datetime.now(dt.timezone.utc).isoformat(),'commit':os.environ.get('GITHUB_SHA'),
+              'synthetic_detection_inputs':True,'source_transport':'Windows lab redacted artifact -> durable batch collector -> TLS Elasticsearch',
+              'checks':{},'limitations':['No direct live network link between Windows and Linux runners','No Windows snapshot restore API on hosted runners','No real malicious payload was executed']}
+    users, roles, rule_space = [], [], None
+    spool = None
+    phase = 'initialization'
+    try:
+        print('Validating actual redacted source records',flush=True)
+        source = []
+        for path in sorted(args.source.rglob('*.ndjson')):
+            for line in path.read_text(encoding='utf-8-sig').splitlines():
+                if line.strip():
+                    event = json.loads(line)
+                    if event.get('commandshield',{}).get('synthetic') is not False:
+                        raise ValueError('Source artifact unexpectedly contains synthetic data')
+                    errors,_ = check_event(event)
+                    if errors:
+                        raise ValueError('Actual source record did not satisfy its ECS contract')
+                    source.append(event)
+        if not {'4688','4104','1'}.issubset({event['event']['code'] for event in source}):
+            raise ValueError('Actual 4688/4104/Sysmon source evidence is incomplete')
+        client.request('/'+index,'PUT',{'settings':{'number_of_replicas':0},'mappings':mappings()})
+        # Dedicated ingest key has create_doc only on this exact index.
+        key = client.request('/_security/api_key','POST',{'name':space+'-collector','role_descriptors':{'collector':{'cluster':[],
+                             'indices':[{'names':[index],'privileges':['create_doc']}]}}})
+        collector = object.__new__(Client)
+        collector.authorization,collector.context,collector.prefix = 'ApiKey '+key['encoded'],client.context,''
+        phase = 'outage and durable replay'
+        spool = Spool(args.output.parent/('spool-'+nonce+'.sqlite'))
+        spool.enqueue(source)
+        compose('stop','elasticsearch')
+        try:
+            spool.flush(collector,index)
+        except (ApiError,urllib.error.URLError,OSError):
+            pass
+        else:
+            raise ValueError('Collector unexpectedly delivered while Elasticsearch was stopped')
+        if spool.pending() != len({identity(event) for event in source}):
+            raise ValueError('Outage changed the pending record set')
+        compose('up','-d','--wait','--wait-timeout','600')
+        sent = spool.flush(collector,index)
+        for event in source:
+            indexed = client.request('/'+index+'/_doc/'+identity(event))['_source']
+            if indexed != event:
+                raise ValueError('Source-to-index identity/content mismatch')
+        before = client.request('/'+index+'/_count')['count']
+        # Model a lost delivery acknowledgement and replay all stable IDs.
+        with spool.db:
+            spool.db.execute('UPDATE queue SET delivered=0')
+        spool.flush(collector,index)
+        after = client.request('/'+index+'/_count')['count']
+        if before != after or spool.pending():
+            raise ValueError('Replay lost data or created duplicates')
+        report['checks']['actual_source_delivery_and_outage']={'status':'PASS','unique_source_records':sent,'indexed':after,'duplicates_after_replay':after-before,
+            'matched_fields':['host.name','@timestamp','event.code','winlog.channel','winlog.record_id'],'transport':'explicit redacted artifact/batch delivery; not a live endpoint agent link'}
+        phase = 'scheduled rules'
+        fixtures = [json.loads(line) for line in (ROOT/'detection/scenarios.ndjson').read_text().splitlines()]
+        now = dt.datetime.now(dt.timezone.utc)-dt.timedelta(seconds=10)
+        for event in fixtures:
+            event['@timestamp']=(now-dt.timedelta(seconds=2 if event['event']['code']=='7045' else 0)).isoformat()
+            client.request('/'+index+'/_doc/'+identity(event)+'?refresh=wait_for','PUT',event)
+        client.request('/api/spaces/space','POST',{'id':space,'name':'CommandShield operational validation'},kibana=True)
+        rule_space = space
+        report['checks']['scheduled_rules']=scheduled_rules(client,index,space,args.output)
+        phase = 'RBAC'
+        role_result,users,roles = provision_roles(client,index,space)
+        report['checks']['rbac']={'status':'PASS','personas':role_result,'scope':'unique test space/index only'}
+        phase = 'dashboard export and import'
+        spec=importlib.util.spec_from_file_location('dashboard_provision',ROOT/'dashboards/provision.py')
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        report['checks']['dashboard']=module.provision(client,index,space+'-dashboard',args.output,report['checks']['scheduled_rules']['alert_index'])
+        phase = 'snapshot and restore'
+        client.request('/_snapshot/'+repo,'PUT',{'type':'fs','settings':{'location':repo}})
+        snapshot=client.request('/_snapshot/'+repo+'/sample?wait_for_completion=true','PUT',{'indices':index,'include_global_state':False})
+        if snapshot['snapshot']['state']!='SUCCESS':
+            raise ValueError('Snapshot did not complete successfully')
+        restored=index+'-restore'
+        client.request('/_snapshot/'+repo+'/sample/_restore?wait_for_completion=true','POST',{'indices':index,'include_global_state':False,'include_aliases':False,'rename_pattern':index,'rename_replacement':restored})
+        client.request('/_cluster/health/'+restored+'?wait_for_status=yellow&timeout=30s')
+        restored_count=client.request('/'+restored+'/_count')['count']
+        total=client.request('/'+index+'/_count')['count']
+        if restored_count!=total:
+            raise ValueError('Restored document count differs from source')
+        report['checks']['snapshot_restore']={'status':'PASS','original_count':total,'restored_count':restored_count,
+            'limitation':'Independent index restore on the same disposable host; not an off-host disaster-recovery backup'}
+        phase = 'retention and measured performance'
+        policy=space+'-retention'
+        client.request('/_ilm/policy/'+policy,'PUT',{'policy':{'phases':{'delete':{'min_age':'7d','actions':{'delete':{}}}}}})
+        client.request('/'+index+'/_settings','PUT',{'index.lifecycle.name':policy})
+        explained=client.request('/'+index+'/_ilm/explain')['indices'][index]
+        if explained.get('policy')!=policy or not explained.get('managed'):
+            raise ValueError('Retention was not applied to the isolated test index')
+        stats=client.request('/'+index+'/_stats/docs,store')['indices'][index]['primaries']
+        nodes=client.request('/_nodes/stats/process,jvm')['nodes']
+        node=next(iter(nodes.values()))
+        report['checks']['performance']={'status':'PASS','documents':total,'primary_store_bytes':stats['store']['size_in_bytes'],
+            'bytes_per_document':stats['store']['size_in_bytes']/total,'es_cpu_percent':node.get('process',{}).get('cpu',{}).get('percent'),
+            'es_jvm_heap_bytes':node.get('jvm',{}).get('mem',{}).get('heap_used_in_bytes'),'retention_days':7,
+            'limitation':'Tiny controlled workload; not a production sizing estimate or endpoint ASR/outage proof'}
+        report['status']='PASS'
+    except Exception as error:
+        report['status']='FAIL'
+        report['failed_phase']=phase
+        report['error_type']=type(error).__name__
+        if isinstance(error,ApiError):report['http_status']=error.status
+        print(json.dumps({'status':'FAIL','phase':phase,'error_type':type(error).__name__,'http_status':getattr(error,'status',None)}),flush=True)
+        raise
+    finally:
+        if spool:spool.close()
+        client.prefix=''
+        for user in users:
+            try:client.request('/_security/user/'+user,'DELETE')
+            except ApiError:pass
+        for role in roles:
+            try:client.request('/api/security/role/'+role,'DELETE',kibana=True)
+            except ApiError:pass
+        (args.output/'integration-summary.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
+    print('PASS: real redacted source delivery/replay, scheduled synthetic alerts, RBAC, dashboard export/import and snapshot restore.')
+
+
+if __name__=='__main__':
+    try:main()
+    except (OSError,ValueError,ApiError,KeyError,subprocess.SubprocessError,urllib.error.URLError):
+        raise SystemExit(1)

@@ -13,6 +13,8 @@ CHANNELS = {
     "1121": ("Microsoft-Windows-Windows Defender/Operational",),
     "1122": ("Microsoft-Windows-Windows Defender/Operational",),
     "7045": ("System",),
+    "8003": ("Microsoft-Windows-AppLocker/EXE and DLL",),
+    "8004": ("Microsoft-Windows-AppLocker/EXE and DLL",),
 }
 MISSING = object()
 
@@ -75,6 +77,10 @@ def check_event(event):
     if code == "7045":
         for name in ("service.name", "service.executable"):
             string(name)
+    if code in ("8003", "8004"):
+        expected = "audited" if code == "8003" else "blocked"
+        if field(event, "commandshield.policy_outcome") != expected:
+            errors.append("commandshield.policy_outcome:applocker_semantics_mismatch")
     marker = field(event, "commandshield.synthetic")
     if marker is not MISSING and type(marker) is not bool:
         errors.append("commandshield.synthetic:expected_boolean")
