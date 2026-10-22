@@ -20,7 +20,7 @@ def provision(client,index,space,output,alert_index=None,create_space=True):
         for title,query in searches:
             panel('discover_session',{'title':title+' — CommandShield','description':'Actual source is pseudonymized; invented scenarios are labelled synthetic=true. Expand rows for source identities.',
                 'tabs':[{'data_source':{'type':'data_view_spec','index_pattern':index,'time_field':'@timestamp'},
-                'query':{'language':'kuery','query':query},'column_order':columns,'sort':[{'name':'@timestamp','direction':'desc'}],'rows_per_page':10}]})
+                'query':{'language':'kql','expression':query},'column_order':columns,'sort':[{'name':'@timestamp','direction':'desc'}],'rows_per_page':10}]})
         charts=[('Events by host','host.name',index),('Policy outcomes','commandshield.policy_outcome',index),('Synthetic versus source','commandshield.synthetic',index)]
         if alert_index:charts.append(('Detection alerts by severity','kibana.alert.severity',alert_index))
         for title,field,dataset in charts:

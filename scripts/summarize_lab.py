@@ -46,13 +46,13 @@ def main():
     if policy_checks.get('AppLocker runtime')=='FAIL':cases['T10']={'execution_status':'FAIL','reason':'Audit prerequisite failed; see actual redacted Windows policy summary','review_status':'AWAITING INDEPENDENT REVIEW'}
     manifest=[]
     for path in sorted(args.integration.iterdir()):
-        if path.is_file():manifest.append({'name':path.name,'sha256':hashlib.sha256(path.read_bytes()).hexdigest()})
+        if path.is_file() and path.name not in ('execution-matrix.json','execution-report.md'):manifest.append({'name':path.name,'sha256':hashlib.sha256(path.read_bytes()).hexdigest()})
     result={'schema_version':1,'cases':cases,'artifacts':manifest,'source_telemetry':telemetry,'policy':policy,'native_execution':native,
             'limitations':['Execution results are not independent peer acceptance','Live evidence index is updated only after review; no reviewer identity is invented','Separate Windows-native execution, when supplied, is distinguished from supplemental Linux batch ingestion/replay checks']}
     (args.integration/'execution-matrix.json').write_text(json.dumps(result,indent=2)+'\n')
     lines=['# Actual lab execution report','', 'Execution and peer acceptance are separate. All PASS entries still await independent review.','', '| Case | Execution | Evidence / remaining gap |','|---|---|---|']
     for case,record in cases.items():lines.append(f"| {case} | {record['execution_status']} | {record.get('proof',record.get('reason'))} |")
-    lines+=['','## Limits','','Source transport is an explicit redacted artifact/batch path. Snapshot restore, ASR audit behavior and local prevention are claimed only when their actual checks pass. No Azure resources or teammate access are invented.']
+    lines+=['','## Limits','','Linux source transport is an explicit redacted artifact/batch path. When supplied, separate Windows-native evidence covers direct local delivery and simultaneous prevention/outage. Snapshot restore, ASR behavior and recovery are claimed only when actual checks pass. No Azure resources or reviewer identities are invented.']
     (args.integration/'execution-report.md').write_text('\n'.join(lines)+'\n')
     print(json.dumps({'execution_counts':{status:sum(r['execution_status']==status for r in cases.values()) for status in ('PASS','FAIL','NOT RUN')},'peer_acceptance':'not claimed'}))
 
