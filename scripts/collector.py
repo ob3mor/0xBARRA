@@ -83,6 +83,11 @@ class Spool:
     def close(self):
         self.db.close()
 
+    def prune_delivered(self):
+        # Elasticsearch _create retains stable-ID deduplication after local receipt pruning.
+        with self.db:
+            self.db.execute('DELETE FROM queue WHERE delivered=1')
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -100,6 +105,7 @@ def main():
         if not re.fullmatch(r'[A-Za-z0-9+/=_-]+', key):
             raise ValueError('Malformed encoded API key file')
         sent = spool.flush(Client('ApiKey ' + key, args.ca), args.index)
+        spool.prune_delivered()
         print(json.dumps({'delivered_or_replayed': sent, 'pending': spool.pending()}))
     finally:
         spool.close()

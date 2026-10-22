@@ -14,6 +14,10 @@ def normalize(record):
              ('Microsoft-Windows-PowerShell/Operational', '4104'), ('PowerShellCore/Operational', '4104')}
     if (channel, code) not in valid:
         raise ValueError('Unsupported provider/channel contract')
+    providers = {'Security':'Microsoft-Windows-Security-Auditing', 'Microsoft-Windows-Sysmon/Operational':'Microsoft-Windows-Sysmon',
+                 'Microsoft-Windows-PowerShell/Operational':'Microsoft-Windows-PowerShell', 'PowerShellCore/Operational':'PowerShellCore'}
+    if record.get('provider') != providers[channel]:
+        raise ValueError('Provider identity does not match its source channel')
     time = dt.datetime.fromisoformat(record['timestamp'].replace('Z', '+00:00'))
     if time.tzinfo is None:
         raise ValueError('Source time requires a timezone')

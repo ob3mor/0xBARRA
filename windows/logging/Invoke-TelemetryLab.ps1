@@ -31,7 +31,12 @@ function Invoke-Sysmon([string[]]$Arguments, [string]$Label) {
     $out = Join-Path $private "$Label.stdout.txt"
     $err = Join-Path $private "$Label.stderr.txt"
     $p = Start-Process -FilePath $sysmon -ArgumentList $Arguments -WindowStyle Hidden -Wait -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
-    $text = ((Get-Content $out -Raw) + (Get-Content $err -Raw))
+    $text = ''
+    foreach ($path in @($out,$err)) {
+        $bytes = [IO.File]::ReadAllBytes($path)
+        if ($bytes.Length -gt 1 -and $bytes[1] -eq 0) { $text += [Text.Encoding]::Unicode.GetString($bytes) }
+        else { $text += [Text.Encoding]::UTF8.GetString($bytes) }
+    }
     if ($Label -eq 'schema') {
         Write-LabJson @{exit_code=$p.ExitCode; public_schema_prefix=$text.Substring(0,[Math]::Min(1200,$text.Length))} (Join-Path $safe 'sysmon-schema-diagnostic.json')
     }
@@ -40,7 +45,7 @@ function Invoke-Sysmon([string[]]$Arguments, [string]$Label) {
 }
 function Get-AuditState([string]$Path) {
     # Compare effective policy bitfields, not export formatting or localized labels.
-    @(Import-Csv -LiteralPath $Path | ForEach-Object {
+    @(Import-Csv -LiteralPath $Path | Where-Object { $_.'Subcategory GUID' -match '^\{[0-9A-Fa-f-]{36}\}$' } | ForEach-Object {
         if (-not $_.PSObject.Properties['Subcategory GUID'] -or -not $_.PSObject.Properties['Setting Value']) { throw 'Unsupported audit backup schema.' }
         '{0}|{1}|{2}' -f $_.'Policy Target', $_.'Subcategory GUID', $_.'Setting Value'
     } | Sort-Object)

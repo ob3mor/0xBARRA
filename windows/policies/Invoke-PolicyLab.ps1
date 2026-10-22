@@ -103,21 +103,25 @@ try {
     $stage = 'AuditOnly action and 8003 record'
     Set-AppLockerPolicy -XmlPolicy $audit
     $policyChanged = $true
+    & gpupdate.exe /target:computer /force /wait:60 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Group policy refresh failed after AuditOnly configuration.' }
     Start-Sleep -Seconds 5
     if (-not (Invoke-LabExecutable $exe $credential 'audit')) { throw 'AuditOnly unexpectedly denied the benign target or test account could not run it.' }
     Start-Sleep -Seconds 3
-    $auditEvents = @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-AppLocker/EXE and DLL';Id=8003;StartTime=$start} -ErrorAction SilentlyContinue | Where-Object { $_.ToXml().Contains('COMMANDSHIELD_POLICY_TARGET') })
+    $auditEvents = @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-AppLocker/EXE and DLL';Id=8003;StartTime=$start} -ErrorAction SilentlyContinue | Where-Object { $_.ToXml() -match 'COMMANDSHIELD_POLICY_TARGET' })
     if (-not $auditEvents.Count) { throw 'AuditOnly action ran but no matching 8003 event was observed.' }
     $checks.Add(@{name='AppLocker AuditOnly';status='PASS';allowed=$true;event_code='8003'})
     $enforce = Join-Path $private 'applocker-enforce.xml'
     $policy.Replace('EnforcementMode="AuditOnly"','EnforcementMode="Enabled"') | Set-Content -LiteralPath $enforce -Encoding UTF8
     $stage = 'narrow enforcement, ordinary control and 8004 record'
     Set-AppLockerPolicy -XmlPolicy $enforce
+    & gpupdate.exe /target:computer /force /wait:60 | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Group policy refresh failed after scoped enforcement.' }
     Start-Sleep -Seconds 5
     if (Invoke-LabExecutable $exe $credential 'enforce') { throw 'Scoped target was not blocked.' }
     if (-not (Invoke-LabExecutable "$env:SystemRoot\System32\cmd.exe" $credential 'allowed-control')) { throw 'Ordinary CMD control failed.' }
     Start-Sleep -Seconds 3
-    $blockEvents = @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-AppLocker/EXE and DLL';Id=8004;StartTime=$start} -ErrorAction SilentlyContinue | Where-Object { $_.ToXml().Contains('COMMANDSHIELD_POLICY_TARGET') })
+    $blockEvents = @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-AppLocker/EXE and DLL';Id=8004;StartTime=$start} -ErrorAction SilentlyContinue | Where-Object { $_.ToXml() -match 'COMMANDSHIELD_POLICY_TARGET' })
     if (-not $blockEvents.Count) { throw 'Action failed but no corresponding 8004 policy block event was observed.' }
     $checks.Add(@{name='Scoped AppLocker enforcement';status='PASS';blocked=$true;ordinary_cmd_allowed=$true;event_code='8004'})
     foreach ($e in @($auditEvents) + @($blockEvents)) {
@@ -126,7 +130,7 @@ try {
             commandshield=@{synthetic=$false;origin='redacted-windows-lab-source';policy_outcome=$(if($e.Id -eq 8003){'audited'}else{'blocked'})}})
     }
 } catch {
-    $checks.Add(@{name='AppLocker runtime';status='FAIL';stage=$stage;reason='An audit/enforcement/control or source-record requirement failed';error_type=$_.Exception.GetType().Name})
+    $checks.Add(@{name='AppLocker runtime';status='FAIL';stage=$stage;reason=$_.Exception.Message;error_type=$_.Exception.GetType().Name})
 } finally {
     $restored = $false
     try {
