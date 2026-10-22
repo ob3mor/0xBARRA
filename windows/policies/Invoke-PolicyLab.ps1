@@ -101,6 +101,7 @@ try {
     $stage = 'AppLocker baseline and service'
     Import-Module AppLocker -ErrorAction Stop
     $beforeXml = Get-AppLockerPolicy -Local -Xml
+    $beforeEffectiveXml = Get-AppLockerPolicy -Effective -Xml
     $beforeXml | Set-Content -LiteralPath $baseline -Encoding UTF8
     $originalService = Get-Service AppIDSvc
     $serviceWasRunning = $originalService.Status -eq 'Running'
@@ -182,14 +183,31 @@ try {
     $restored = $false
     try {
         if ($policyChanged) {
+            # First replace the enforced deny with AuditOnly while AppIDSvc is still
+            # running. Clearing an empty baseline alone can leave the driver cache
+            # enforcing the previous collection on hosted images.
+            Set-AppLockerPolicy -XmlPolicy $audit
+            Invoke-PolicyConversion
+            Start-Sleep -Seconds 5
             Set-AppLockerPolicy -XmlPolicy $baseline
             & gpupdate.exe /target:computer /force /wait:60 | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'Group policy refresh failed during rollback.' }
             Invoke-PolicyConversion
-            Start-Sleep -Seconds 2
+            $deadline = (Get-Date).AddSeconds(60)
+            do {
+                Start-Sleep -Seconds 3
+                $targetRestored = Invoke-LabExecutable $exe $credential 'restored'
+            } while (-not $targetRestored -and (Get-Date) -lt $deadline)
             if ((Get-PolicyFingerprint (Get-AppLockerPolicy -Local -Xml)) -ne (Get-PolicyFingerprint $beforeXml)) { throw 'AppLocker baseline mismatch' }
-            if (-not (Invoke-LabExecutable $exe $credential 'restored')) { throw 'Restored target did not run' }
+            if ((Get-PolicyFingerprint (Get-AppLockerPolicy -Effective -Xml)) -ne (Get-PolicyFingerprint $beforeEffectiveXml)) { throw 'Effective AppLocker baseline mismatch' }
+            if (-not $targetRestored) { throw 'Restored target did not run' }
         }
+        $checks.Add(@{name='AppLocker baseline rollback';status='PASS';local_and_effective_policy_match=$true;ordinary_target_allowed=$policyChanged})
+    } catch {
+        $checks.Add(@{name='AppLocker baseline rollback';status='FAIL';reason=$_.Exception.Message;error_type=$_.Exception.GetType().Name})
+    }
+    # Restore Defender independently even if AppLocker recovery failed.
+    try {
         foreach ($id in $asrChanged) {
             if ($null -eq $asrBefore[$id]) { Remove-MpPreference -AttackSurfaceReductionRules_Ids $id }
             else { Add-MpPreference -AttackSurfaceReductionRules_Ids $id -AttackSurfaceReductionRules_Actions $asrBefore[$id] }
@@ -198,8 +216,10 @@ try {
             if ($null -eq $asrBefore[$id]) { if ($index -ge 0) { throw 'ASR removal did not restore original absence' } }
             elseif ($index -lt 0 -or [int]$current.AttackSurfaceReductionRules_Actions[$index] -ne $asrBefore[$id]) { throw 'ASR original state mismatch' }
         }
-        $restored = $true
-        $checks.Add(@{name='Exact policy rollback';status='PASS';applocker_restored=$policyChanged;asr_rules_restored=$asrChanged.Count;ordinary_target_allowed=$policyChanged})
+        $restored = @($checks | Where-Object { $_.name -eq 'AppLocker baseline rollback' -and $_.status -eq 'PASS' }).Count -eq 1
+        $checks.Add(@{name='Exact policy rollback';status=$(if($restored){'PASS'}else{'FAIL'});applocker_restored=$restored;asr_rules_restored=$asrChanged.Count;ordinary_target_allowed=($policyChanged -and $restored)})
+    } catch {
+        $checks.Add(@{name='Exact policy rollback';status='FAIL';reason=$_.Exception.Message;error_type=$_.Exception.GetType().Name})
     } finally {
         if ($null -ne $testUser) { Remove-LocalUser -SID $testUser.SID }
         if ($null -ne $originalService -and -not $serviceWasRunning) { Stop-Service AppIDSvc -ErrorAction SilentlyContinue }
