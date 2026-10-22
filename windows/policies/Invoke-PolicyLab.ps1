@@ -1,6 +1,6 @@
 # Hager: CS-04/14/15/21/28. Real mutation only on a disposable hosted VM.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$ConfirmIsolatedLab, [string]$LabAttestation)
+param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$ConfirmIsolatedLab, [string]$LabAttestation, [string]$OfflineProbeContext)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'LabSafety.psm1') -Force
@@ -21,6 +21,8 @@ $asrChanged = [Collections.Generic.List[string]]::new()
 $ruleIds = @('d1e49aac-8f56-4280-b9ba-993a6d77406c','5beb7efe-fd9a-4556-801d-275e5ffc04cc')
 $start = Get-Date
 $stage = 'prerequisites'
+$elasticOffline = $false
+$offlineSource = Join-Path $private 'offline-policy-source.json'
 $channel = Get-WinEvent -ListLog 'Microsoft-Windows-AppLocker/EXE and DLL'
 $channelWasEnabled = $channel.IsEnabled
 $converterTask = Get-ScheduledTask -TaskPath '\Microsoft\Windows\AppID\' -ErrorAction SilentlyContinue | Where-Object {
@@ -178,11 +180,24 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Group policy refresh failed after scoped enforcement.' }
     Invoke-PolicyConversion
     Start-Sleep -Seconds 5
+    if ($OfflineProbeContext) {
+        & python (Join-Path $PSScriptRoot '../../scripts/windows_direct_lab.py') --action outage --context $OfflineProbeContext
+        if ($LASTEXITCODE -ne 0) { throw 'Could not verify native Elasticsearch outage.' }
+        $elasticOffline = $true
+    }
     if (Invoke-LabExecutable $exe $credential 'enforce') { throw 'Scoped target was not blocked.' }
     if (-not (Invoke-LabExecutable "$env:SystemRoot\System32\cmd.exe" $credential 'allowed-control')) { throw 'Ordinary CMD control failed.' }
     Start-Sleep -Seconds 3
     $blockEvents = @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-AppLocker/EXE and DLL';Id=8004;StartTime=$start} -ErrorAction SilentlyContinue | Where-Object { $_.ToXml() -match 'COMMANDSHIELD_POLICY_TARGET' })
     if (-not $blockEvents.Count) { throw 'Action failed but no corresponding 8004 policy block event was observed.' }
+    if ($elasticOffline) {
+        $offlineRecords = @($blockEvents | ForEach-Object {
+            [xml]$eventXml=$_.ToXml()
+            @{timestamp=$_.TimeCreated.ToUniversalTime().ToString('o');channel='Microsoft-Windows-AppLocker/EXE and DLL';code='8004';
+                record_id=[string]$_.RecordId;provider=[string]$eventXml.Event.System.Provider.Name;computer=[string]$eventXml.Event.System.Computer;data=@{}}
+        })
+        Write-LabJson $offlineRecords $offlineSource
+    }
     $checks.Add(@{name='Scoped AppLocker enforcement';status='PASS';blocked=$true;ordinary_cmd_allowed=$true;event_code='8004'})
     foreach ($e in @($auditEvents) + @($blockEvents)) {
         $events.Add(@{'@timestamp'=$e.TimeCreated.ToUniversalTime().ToString('o'); host=@{name='COMMANDSHIELD-LAB'};
@@ -193,6 +208,15 @@ try {
     $checks.Add(@{name='AppLocker runtime';status='FAIL';stage=$stage;reason=$_.Exception.Message;error_type=$_.Exception.GetType().Name})
 } finally {
     $restored = $false
+    if ($elasticOffline) {
+        try {
+            & python (Join-Path $PSScriptRoot '../../scripts/windows_direct_lab.py') --action recover --context $OfflineProbeContext --source $offlineSource
+            if ($LASTEXITCODE -ne 0) { throw 'Offline policy delivery/recovery was not verified.' }
+            $checks.Add(@{name='Native Elastic outage with local prevention';status='PASS';ordinary_cmd_allowed=$true;actual_block_while_offline=$true})
+        } catch {
+            $checks.Add(@{name='Native Elastic outage with local prevention';status='FAIL';error_type=$_.Exception.GetType().Name})
+        }
+    }
     try {
         if ($policyChanged) {
             # First replace the enforced deny with AuditOnly while AppIDSvc is still

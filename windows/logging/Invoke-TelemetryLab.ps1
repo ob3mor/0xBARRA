@@ -1,6 +1,6 @@
 # Rawda: CS-03/08/09/10. Mutation is refused outside disposable hosted Windows.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$ConfirmIsolatedLab, [string]$LabAttestation)
+param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$ConfirmIsolatedLab, [string]$LabAttestation, [string]$PrivateCollectorContext)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot '../policies/LabSafety.psm1') -Force
@@ -103,12 +103,16 @@ try {
             $data = @{}
             foreach ($node in $xml.Event.EventData.Data) { $data[[string]$node.GetAttribute('Name')] = [string]$node.InnerText }
             $records.Add(@{timestamp=$event.TimeCreated.ToUniversalTime().ToString('o'); channel=$source.Name; code=[string]$source.Id;
-                record_id=[string]$event.RecordId; provider=[string]$xml.Event.System.Provider.Name; data=$data})
+                record_id=[string]$event.RecordId; provider=[string]$xml.Event.System.Provider.Name; computer=[string]$xml.Event.System.Computer; data=$data})
         }
         $checks.Add(@{name=$source.Name; event_code=$source.Id; status=$(if($found.Count){'PASS'}elseif($source.Required){'FAIL'}else{'NOT RUN'}); matches=$found.Count})
     }
     # Raw records are temporary/private only; a separate allowlist mapper redacts them.
     Write-LabJson $records.ToArray() (Join-Path $private 'source-records.json')
+    if ($PrivateCollectorContext) {
+        & python (Join-Path $PSScriptRoot '../../scripts/windows_direct_lab.py') --action source --context $PrivateCollectorContext --source (Join-Path $private 'source-records.json')
+        if ($LASTEXITCODE -ne 0) { throw 'Direct native source delivery verification failed.' }
+    }
     $os = Get-CimInstance Win32_OperatingSystem
     $cpu = Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction SilentlyContinue
     $totalSysmon = @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Sysmon/Operational';Id=1;StartTime=$started} -ErrorAction SilentlyContinue).Count
