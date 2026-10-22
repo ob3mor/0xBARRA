@@ -114,10 +114,14 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Direct native source delivery verification failed.' }
     }
     $os = Get-CimInstance Win32_OperatingSystem
+    $disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$env:SystemDrive'"
     $cpu = Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -ErrorAction SilentlyContinue
     $totalSysmon = @(Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Sysmon/Operational';Id=1;StartTime=$started} -ErrorAction SilentlyContinue).Count
     Write-LabJson @{os_caption=$os.Caption; os_version=$os.Version; os_build=$os.BuildNumber;
-        disposable_hosted_vm=$true; snapshot_recovery='NOT RUN: no snapshot API on standard hosted runners';
+        disposable_hosted_vm=($env:GITHUB_ACTIONS -eq 'true' -and $env:RUNNER_ENVIRONMENT -eq 'github-hosted'); snapshot_recovery='NOT RUN: this harness does not perform Windows VM snapshot recovery';
+        system_disk_bytes=[long]$disk.Size;system_disk_free_bytes=[long]$disk.FreeSpace;
+        gpedit_present=(Test-Path "$env:SystemRoot\System32\gpedit.msc");secpol_present=(Test-Path "$env:SystemRoot\System32\secpol.msc");
+        sysmon_file_version=(Get-Item -LiteralPath $sysmon).VersionInfo.FileVersion;
         sysmon_signature='Valid Microsoft publisher'; sysmon_schema=$schemaVersion;
         sysmon_sha256=(Get-FileHash $sysmon -Algorithm SHA256).Hash.ToLowerInvariant();
         started_at=$started.ToUniversalTime().ToString('o'); checks=$checks.ToArray();
