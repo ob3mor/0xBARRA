@@ -1,6 +1,6 @@
 # CommandShield delivery status — 2026-10-23
 
-This record follows the original task ownership and dependency graph. Implemented behavior, observed execution and independent acceptance are separate. Existing Trello Done states are preserved; they do not imply that an unavailable Windows or reviewer check ran. See [verification](verification.md) for exact runs and failed checks.
+This record follows the original task ownership and dependency graph. The project leader explicitly authorized assistant assessment and acceptance of completed work on 2026-10-23. The [scoped acceptance record](../tests/evidence/leader-acceptance-2026-10-23.md) closes the verified runner delivery with documented exceptions; it does not claim independent peer review. See [verification](verification.md) for exact runs and failed checks.
 
 ## Omar — infrastructure, integration and documentation
 
@@ -38,7 +38,7 @@ This record follows the original task ownership and dependency graph. Implemente
 
 - CS-07/16: sixteen-case acceptance specification, event-specific contracts, missing/null/type checks and redacted mapping validation are implemented. Local verification ran 53 tests successfully with one Windows symlink skip, plus sample/repository validators. Bulk tests cover partial failure, lost acknowledgements and bounded batching; failed native timing remains FAIL even if policy tests never started.
 - CS-24: investigation playbooks distinguish suspicion, context, legitimate administrative use and proof; they link to the supported hypotheses and source fields.
-- CS-25: the combined same-head Windows-native and Linux evidence records 15 execution PASS, zero FAIL and one NOT RUN (T11 ASR behavior). Native run 39982987945 verifies the 120-second source window and simultaneous outage/prevention; 39982987869 verifies all Linux stages and real browser navigation. Expected/actual results, commit and command references are recorded per case. Independent peer acceptance remains open.
+- CS-25: the combined same-head Windows-native and Linux evidence records 15 execution PASS, zero FAIL and one NOT RUN (T11 ASR behavior). Native run 39982987945 verifies the 120-second source window and simultaneous outage/prevention; 39982987869 verifies all Linux stages and real browser navigation. Expected/actual results, commit and command references are recorded per case. The verified scope is accepted under the leader's explicit delegation; independent peer review was not performed.
 - CS-27: controlled Windows and index CPU/RAM/storage/noise observations and durable replay are recorded in [performance observations](../tests/performance-report.md). They are not sustained benchmarks or production sizing estimates.
 - CS-29: original redacted native artifacts are retained with SHA-256 manifests and cross-platform integrity checks. Actual execution reports do not invent peer sign-off. The review-gated `tests/evidence/index.json` remains separate.
 
@@ -46,8 +46,10 @@ This record follows the original task ownership and dependency graph. Implemente
 
 Operational delivery, rules, roles, restore/restart and actual browser checks now pass; original exports/screenshots and combined case evidence are retained with hashes.
 
-1. Obtain independent review of new implementation and execution evidence before marking the corresponding tasks complete.
-2. Keep T11 ASR behavior, Windows VM snapshot recovery, remote tunnel operation and other teammate clone/push confirmations explicit until the required environment or human evidence exists.
-3. Keep Azure deferred unless a concrete scope and cost are explicitly approved.
+1. CS-15 remains Blocked: applicable ASR behavior event 1122 was not observed. T11 remains NOT RUN.
+2. CS-33/34 remain Blocked: Azure has no approved resource/cost scope. CS-32 is complete as the decision to defer cloud and retain the sufficient local/runner path.
+3. Windows VM snapshot recovery, remote tunnel operation, production sizing, off-host disaster recovery and other teammate clone/push confirmations remain unproven. The runner scope accepts these limits without converting them into test passes.
+
+The accepted board scope is 34 Done and three Blocked, including previously completed work. CS-03 is accepted with the explicit runner/snapshot exception; CS-12/22 cover actual AppLocker and source delivery while Defender behavior remains tracked in CS-15. CS-13 uses the documented custom collector/ECS mapping and untested Winlogbeat fallback, rather than claiming Fleet installation. CS-31 completes the verified demonstration package, without claiming a teammate live presentation.
 
 The owner explicitly chose GitHub-hosted runners because no isolated snapshot-capable Windows VM is available. No policy change ran on the primary workstation. The project baseline remains self-managed Elastic Basic, with no required Active Directory, Wazuh, trial or paid cloud service.
