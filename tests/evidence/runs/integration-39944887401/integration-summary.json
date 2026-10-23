@@ -1,0 +1,173 @@
+{
+  "tested_at": "2026-10-23T11:24:15.958218+00:00",
+  "commit": "b8bdfbfeabe515114e544afce0796b1ad728d371",
+  "synthetic_detection_inputs": true,
+  "source_transport": "Windows lab redacted artifact -> durable batch collector -> TLS Elasticsearch",
+  "checks": {
+    "actual_source_delivery_and_outage": {
+      "status": "PASS",
+      "unique_source_records": 10,
+      "indexed": 10,
+      "duplicates_after_replay": 0,
+      "matched_fields": [
+        "host.name",
+        "@timestamp",
+        "event.code",
+        "winlog.channel",
+        "winlog.record_id"
+      ],
+      "transport": "explicit redacted artifact/batch delivery; not a live endpoint agent link"
+    },
+    "scheduled_rules": {
+      "status": "PASS",
+      "rules": {
+        "cs-a2c73a7d67a9-commandshield-cs17-powershell": {
+          "fixture_id": "PS-POS-01",
+          "correlated_fixture_ids": [
+            "PS-POS-01"
+          ],
+          "alerts": 1,
+          "severity": "medium",
+          "execution_status": "succeeded"
+        },
+        "cs-a2c73a7d67a9-commandshield-cs18-cmd": {
+          "fixture_id": "CMD-POS-01",
+          "correlated_fixture_ids": [
+            "CMD-POS-01"
+          ],
+          "alerts": 1,
+          "severity": "medium",
+          "execution_status": "succeeded"
+        },
+        "cs-a2c73a7d67a9-commandshield-cs19-wmi": {
+          "fixture_id": "WMI-POS-01",
+          "correlated_fixture_ids": [
+            "WMI-POS-01"
+          ],
+          "alerts": 1,
+          "severity": "medium",
+          "execution_status": "succeeded"
+        },
+        "cs-a2c73a7d67a9-commandshield-cs19-service": {
+          "fixture_id": "PSEXEC-POS-01",
+          "correlated_fixture_ids": [
+            "PSEXEC-POS-01",
+            "PSEXEC-SERVICE-POS-01"
+          ],
+          "alerts": 1,
+          "severity": "medium",
+          "execution_status": "succeeded"
+        }
+      },
+      "exported_rules": 4,
+      "alert_index": ".alerts-security.alerts-cs-a2c73a7d67a9",
+      "limitations": [
+        "Scheduled alerts are based on labelled synthetic inputs, not real malicious activity",
+        "Four negative design controls are not a production false-positive rate"
+      ]
+    },
+    "tuning": {
+      "status": "PASS",
+      "measurements": {
+        "before": {
+          "positive_alerts": 1,
+          "benign_control_alerts": 1,
+          "successful_execution": true
+        },
+        "after": {
+          "positive_alerts": 1,
+          "benign_control_alerts": 0,
+          "successful_execution": true
+        }
+      },
+      "tradeoff": "Office-parent scoping reduces this ordinary-shell false positive but misses malicious shells from other parents; no global executable/user allowlist is added",
+      "limitations": [
+        "Two explicitly synthetic controls; not a measured production false-positive rate"
+      ]
+    },
+    "dashboard": {
+      "status": "PASS",
+      "space": "cs-a2c73a7d67a9",
+      "dashboard_id": "f2cce2d8-e8c2-446b-a458-f7cfc59fa155",
+      "data_view_id": "7a3fd0a4-d869-4d83-a8b6-6558a39fb8c1",
+      "discover_slug": "jQx9Z",
+      "objects_exported": 1,
+      "panels": 9,
+      "import_success": true,
+      "restored_space": "cs-a2c73a7d67a9-restore",
+      "restored_dashboard_id": "5f96635c-44f6-4cbe-a446-c012b1622962",
+      "api": "9.5 native dashboards with inline Discover sessions and ES|QL count tables",
+      "limitations": [
+        "API creation/export/import verified; browser rendering is separate",
+        "Scheduled alerts use labelled synthetic inputs"
+      ]
+    },
+    "rbac": {
+      "status": "PASS",
+      "personas": [
+        {
+          "persona": "investigator",
+          "read": "PASS",
+          "telemetry_write_denied": "PASS",
+          "user_admin_denied": "PASS",
+          "dashboard_read": "PASS",
+          "rule_edit_denied": "PASS",
+          "dashboard_write_denied": "PASS"
+        },
+        {
+          "persona": "reviewer",
+          "read": "PASS",
+          "telemetry_write_denied": "PASS",
+          "user_admin_denied": "PASS",
+          "dashboard_read": "PASS",
+          "rule_edit_denied": "PASS",
+          "dashboard_write_denied": "PASS"
+        },
+        {
+          "persona": "detection-editor",
+          "read": "PASS",
+          "telemetry_write_denied": "PASS",
+          "user_admin_denied": "PASS",
+          "dashboard_read": "PASS",
+          "rule_edit_allowed": "PASS",
+          "dashboard_write_denied": "not part of editor test"
+        }
+      ],
+      "scope": "unique test space/index only"
+    },
+    "snapshot_restore": {
+      "status": "PASS",
+      "original_count": 20,
+      "restored_count": 20,
+      "source_identity_and_content_matched": true,
+      "limitation": "Independent index restore on the same disposable host; not an off-host disaster-recovery backup"
+    },
+    "performance": {
+      "status": "PASS",
+      "documents": 20,
+      "primary_store_bytes": 245940,
+      "bytes_per_document": 12297.0,
+      "es_cpu_percent": 16,
+      "es_jvm_heap_bytes": 503544544,
+      "retention_days": 7,
+      "limitation": "Tiny controlled workload; not a production sizing estimate or endpoint ASR/outage proof"
+    },
+    "restart_persistence": {
+      "status": "PASS",
+      "documents_retained": 20,
+      "dashboard_retained": true,
+      "basic_retained": true
+    }
+  },
+  "limitations": [
+    "No direct live network link between Windows and Linux runners",
+    "No Windows snapshot restore API on hosted runners",
+    "No real malicious payload was executed"
+  ],
+  "status": "PASS",
+  "cleanup": {
+    "status": "PASS",
+    "failures": [],
+    "scope": "Temporary identities only; disposable stack is destroyed by workflow finalizer"
+  }
+}

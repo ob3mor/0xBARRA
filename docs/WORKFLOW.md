@@ -43,6 +43,8 @@ If GitHub CLI is unavailable, open the compare link from GitHub after pushing. U
 
 Move the card to Review & Testing when changes are reviewable. A peer reviews the implementation and evidence, including legitimate operation and rollback where relevant. Resolve CI failures and comments. Only mark Done when criteria and peer review are satisfied. Use a squash merge, retain the card ID in the commit title and delete the feature branch after merge. Never force push main or use a fake approval.
 
+For the 2026-10-23 delivery, the project leader explicitly delegated assessment and acceptance of completed work to the assistant. The [scoped acceptance record](../tests/evidence/leader-acceptance-2026-10-23.md) documents that delivery-specific exception and unavailable criteria. It does not constitute independent peer review or alter the default workflow for future work.
+
 The empty repository requires an initial main bootstrap. This publication is recorded as unreviewed foundation; follow-up changes use a real PR. Teammates can pull the published baseline while runtime-dependent tasks remain open.
 
 The validate workflow runs on PRs and main pushes, with minimal token permissions. The local-stack workflow runs for PR changes to local infrastructure/tooling and can also be dispatched manually after it is on the default branch. It performs actual container smoke and service-restart checks on a disposable Linux runner. Branch protection/rulesets may require a GitHub plan that supports them for private repositories. Do not claim enforcement from a YAML recommendation: inspect actual settings and record any API error.

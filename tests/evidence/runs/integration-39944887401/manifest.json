@@ -1,0 +1,76 @@
+{
+  "run_url": "https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39944887401",
+  "implementation_head": "b3a44012092aad3f5a2f57bff8bf66ec39a7717d",
+  "tested_merge_commit": "b8bdfbfeabe515114e544afce0796b1ad728d371",
+  "overall_workflow": "cancelled at owner request",
+  "integration_stage": "PASS",
+  "browser_stage": "FAIL at source Discover",
+  "independent_review": "not claimed",
+  "artifacts": [
+    {
+      "path": "integration-summary.json",
+      "sha256": "f696fc7920c799e2c95f8c8f2dee5fc436c421cdca24bd6f89e2ae1a0fa1885d",
+      "redacted": true
+    },
+    {
+      "path": "browser-summary.json",
+      "sha256": "ee2a1e53484cbdd535657c5d672ef73b02f5ecc6ff8d0416a2369da310dbac50",
+      "redacted": true
+    },
+    {
+      "path": "dashboard.json",
+      "sha256": "f79aad7607c249fdd35e9f28f89dcfd2d8966f767269482e5f9f4343910f31ff",
+      "redacted": true
+    },
+    {
+      "path": "dashboard.ndjson",
+      "sha256": "1b9a1c155e749183ad96884306e955b70ddedc48045dbc71b799aca6331fe001",
+      "redacted": true
+    },
+    {
+      "path": "rules.ndjson",
+      "sha256": "87ca92b3c7f1dbff32277ccaf20342030f2b88f11df8eea1992eedde4c011fdd",
+      "redacted": true
+    },
+    {
+      "path": "execution-matrix.json",
+      "sha256": "293cea6cf0ec665f08c2a7a0f2327eecefb828448a3099c937444f04f590767a",
+      "redacted": true
+    },
+    {
+      "path": "execution-report.md",
+      "sha256": "9655eb4c1db7410017e0bd6fe2ab9996ffc2d220247fbff2aaf8dbf9ceb84484",
+      "redacted": true
+    },
+    {
+      "path": "kibana-dashboard.png",
+      "sha256": "388bf712fd8804b4f089ec147ebe8058373395ca0a89edea1814f38c59954164",
+      "redacted": true
+    },
+    {
+      "path": "source-events.ndjson",
+      "sha256": "a095c8a37b8d73081168c6031f17f3ee9132df9e3f2ec6e92ce81a538b5c0ae2",
+      "redacted": true
+    },
+    {
+      "path": "telemetry-summary.json",
+      "sha256": "ee5b31a27c2af884465654995c69dcda9e07b5c718fd1e626d2ff708b487363c",
+      "redacted": true
+    },
+    {
+      "path": "telemetry-rollback.json",
+      "sha256": "0bec46d815c5db411e1d8b9e1bcb08053c69051232faf24ffdbc77cb6f390ff8",
+      "redacted": true
+    },
+    {
+      "path": "policy-events.ndjson",
+      "sha256": "ac60050579da567d0eadcea9b13c47d4eafdfea6d54897581331b413f604ffaa",
+      "redacted": true
+    },
+    {
+      "path": "policy-summary.json",
+      "sha256": "d7cfc65918ca918c085460caa96347a3eb8fc4cc805f328dbd29387caa1d7318",
+      "redacted": true
+    }
+  ]
+}

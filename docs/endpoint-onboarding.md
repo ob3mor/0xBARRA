@@ -10,6 +10,8 @@ The integration test stops Elasticsearch, verifies pending records, restarts it,
 
 ## Private live collector
 
+Latest full native proof: [39982987945](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39982987945), eight exact marker matches within 32.11 seconds, 32 total delivered events and successful joint outage/prevention/rollback. Create-only bulk requests are bounded to 100 events / 4 MiB; only matching 201/409 item acknowledgements advance delivery receipts. Partial failures and lost responses remain queued for stable-ID replay. The key retains only create_doc on the exact precreated index. Search visibility follows normal Elasticsearch refresh; the lab's separate administrator requests a refresh only when verifying search counts.
+
 Use Python 3.12 and `scripts/windows_collector.py` after enabling source logging separately. It invokes the read-only exporter, maps actual fields, advances channel checkpoints only after durable enqueue and retries delivery. It does not execute collected command/script text or install a service/Fleet policy.
 
 1. Start the pinned Basic stack using [installation](../README.md). Keep listeners on loopback. For a separate Windows VM use an existing authorized SSH tunnel: `ssh -N -L 127.0.0.1:9200:127.0.0.1:9200 lab-user@container-host`. Verify the server host key independently; this repo does not provision SSH or open a firewall.

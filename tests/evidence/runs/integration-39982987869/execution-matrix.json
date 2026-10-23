@@ -1,0 +1,228 @@
+{
+  "schema_version": 1,
+  "cases": {
+    "T01": {
+      "execution_status": "PASS",
+      "proof": "Actual benign PowerShell source observations and successful command exit in disposable Windows job",
+      "review_status": "AWAITING INDEPENDENT REVIEW"
+    },
+    "T02": {
+      "execution_status": "PASS",
+      "proof": "Actual benign CMD process observations and successful command exit",
+      "review_status": "AWAITING INDEPENDENT REVIEW"
+    },
+    "T03": {
+      "execution_status": "PASS",
+      "proof": "Authenticode/schema-validated actual Sysmon Event 1 source with observed parent process name",
+      "review_status": "AWAITING INDEPENDENT REVIEW"
+    },
+    "T04": {
+      "execution_status": "NOT RUN",
+      "reason": "Supplemental batch source delivery is verified when present, but the original 120-second live-delivery window/direct endpoint link is not established"
+    },
+    "T05": {
+      "execution_status": "PASS",
+      "proof": "Actual persisted/scheduled Kibana rules matched intended labelled synthetic controls after successful execution; no unexpected fixture IDs",
+      "review_status": "AWAITING INDEPENDENT REVIEW"
+    },
+    "T06": {
+      "execution_status": "PASS",
+      "proof": "Actual persisted/scheduled Kibana rules matched intended labelled synthetic controls after successful execution; no unexpected fixture IDs",
+      "review_status": "AWAITING INDEPENDENT REVIEW"
+    },
+    "T07": {
+      "execution_status": "PASS",
+      "proof": "Actual persisted/scheduled Kibana rules matched intended labelled synthetic controls after successful execution; no unexpected fixture IDs",
+      "review_status": "AWAITING INDEPENDENT REVIEW"
+    },
+    "T08": {
+      "execution_status": "PASS",
+      "proof": "Actual persisted/scheduled Kibana rules matched intended labelled synthetic controls after successful execution; no unexpected fixture IDs",
+      "review_status": "AWAITING INDEPENDENT REVIEW"
+    },
+    "T09": {
+      "execution_status": "PASS",
+      "proof": "Actual persisted/scheduled Kibana rules matched intended labelled synthetic controls after successful execution; no unexpected fixture IDs",
+      "review_status": "AWAITING INDEPENDENT REVIEW"
+    },
+    "T10": {
+      "execution_status": "PASS",
+      "proof": "Benign scoped action allowed with actual matching AppLocker 8003 record",
+      "review_status": "AWAITING INDEPENDENT REVIEW"
+    },
+    "T11": {
+      "execution_status": "NOT RUN",
+      "reason": "Required complete case evidence not yet established"
+    },
+    "T12": {
+      "execution_status": "PASS",
+      "proof": "Actual denied target with matching 8004 event; ordinary CMD control allowed",
+      "review_status": "AWAITING INDEPENDENT REVIEW"
+    },
+    "T13": {
+      "execution_status": "PASS",
+      "proof": "Saved local policy state restored and test executable allowed after a verified block",
+      "review_status": "AWAITING INDEPENDENT REVIEW"
+    },
+    "T14": {
+      "execution_status": "NOT RUN",
+      "reason": "Durable collector replay/outage may be verified; concurrent local prevention during that same outage is not yet jointly demonstrated"
+    },
+    "T15": {
+      "execution_status": "PASS",
+      "proof": "Dedicated identity positive/negative API operations under exact space/index privileges",
+      "review_status": "AWAITING INDEPENDENT REVIEW"
+    },
+    "T16": {
+      "execution_status": "PASS",
+      "proof": "Actual snapshot restored into independent index and data/dashboard survived service restart",
+      "review_status": "AWAITING INDEPENDENT REVIEW"
+    }
+  },
+  "artifacts": [
+    {
+      "name": "browser-summary.json",
+      "sha256": "1f99ac0e47e754eecbf9f42f02b482eb2983fb1544013f93a5c326ebe03907dd"
+    },
+    {
+      "name": "dashboard.json",
+      "sha256": "89e92f45b7276746dc9b962c04b94dab9141eda3b77ada50f6dfb9eabdb6175c"
+    },
+    {
+      "name": "dashboard.ndjson",
+      "sha256": "0b3ab00ada14896658f067c66e85e76cb61425ed1c987bc065405f1b700ff6a8"
+    },
+    {
+      "name": "integration-summary.json",
+      "sha256": "c5063156035367af3aae10d4038a638466a97739b2d107348de8a76a3b3048e5"
+    },
+    {
+      "name": "kibana-dashboard-counts.png",
+      "sha256": "6215daef14b7f83dc5c292298b863f41bd4e520af67e3081f65d20c414b4ccca"
+    },
+    {
+      "name": "kibana-dashboard.png",
+      "sha256": "74644b3b2f1b4de04366f629a638ba0143b67ece6b0e2aa8038407d0aba6edac"
+    },
+    {
+      "name": "kibana-source-discover.png",
+      "sha256": "7d5708aa56c616575310a66458df9de6fbb470f9d0f53b28b6ada1baf18b443a"
+    },
+    {
+      "name": "rules.ndjson",
+      "sha256": "a7d04f0d7b8d9ef60296ce234145c5b3148beb2f669947a080a350d2d9770df9"
+    }
+  ],
+  "source_telemetry": {
+    "sysmon_signature": "Valid Microsoft publisher",
+    "endpoint_free_ram_bytes": 6131044352,
+    "sysmon_sha256": "83d31f2478dc6716cfdbf69e5c384bf043072b5f0d8d7b2eea365f709fda4352",
+    "os_build": "20348",
+    "started_at": "2026-10-23T15:59:55.9657115Z",
+    "system_disk_free_bytes": 85637386240,
+    "endpoint_total_ram_bytes": 8584425472,
+    "gpedit_present": true,
+    "source_records": 8,
+    "secpol_present": true,
+    "endpoint_cpu_percent": 0,
+    "sysmon_file_version": "15.22",
+    "checks": [
+      {
+        "status": "PASS",
+        "name": "Security",
+        "event_code": 4688,
+        "matches": 3
+      },
+      {
+        "status": "PASS",
+        "name": "Microsoft-Windows-PowerShell/Operational",
+        "event_code": 4104,
+        "matches": 1
+      },
+      {
+        "status": "PASS",
+        "name": "Microsoft-Windows-Sysmon/Operational",
+        "event_code": 1,
+        "matches": 3
+      },
+      {
+        "status": "PASS",
+        "name": "PowerShellCore/Operational",
+        "event_code": 4104,
+        "matches": 1
+      }
+    ],
+    "snapshot_recovery": "NOT RUN: this harness does not perform Windows VM snapshot recovery",
+    "os_version": "10.0.20348",
+    "synthetic": false,
+    "limitations": [
+      "Only generated benign marker events are exported",
+      "No snapshot recovery or teammate environment is claimed"
+    ],
+    "sample_seconds": 31.19,
+    "sysmon_schema": "4.91",
+    "disposable_hosted_vm": true,
+    "system_disk_bytes": 274284392448,
+    "os_caption": "Microsoft Windows Server 2022 Datacenter",
+    "sysmon_process_events_in_window": 9
+  },
+  "policy": {
+    "rollback_verified": true,
+    "synthetic": false,
+    "checks": [
+      {
+        "status": "PASS",
+        "name": "ASR per-rule Audit configuration",
+        "limitation": "No applicable ASR behavior/1122 event is claimed",
+        "rule_ids": [
+          "d1e49aac-8f56-4280-b9ba-993a6d77406c",
+          "5beb7efe-fd9a-4556-801d-275e5ffc04cc"
+        ]
+      },
+      {
+        "limitation": "No 1122 record means this behavioral audit is unproven, even when per-rule Audit state is configured",
+        "status": "NOT RUN",
+        "audit_events": 0,
+        "name": "ASR applicable benign WMI behavior",
+        "benign_process_create_return": 0
+      },
+      {
+        "status": "PASS",
+        "name": "AppLocker AuditOnly",
+        "event_code": "8003",
+        "allowed": true
+      },
+      {
+        "status": "PASS",
+        "ordinary_cmd_allowed": true,
+        "name": "Scoped AppLocker enforcement",
+        "event_code": "8004",
+        "blocked": true
+      },
+      {
+        "status": "PASS",
+        "ordinary_target_allowed": true,
+        "name": "AppLocker baseline rollback",
+        "local_and_effective_policy_match": true
+      },
+      {
+        "status": "PASS",
+        "ordinary_target_allowed": true,
+        "name": "Exact policy rollback",
+        "applocker_restored": true,
+        "asr_rules_restored": 2
+      }
+    ],
+    "limitations": [
+      "Disposable hosted Windows VM only",
+      "Snapshot restore not available",
+      "ASR audit configuration is not proof of a behavior event or prevention"
+    ]
+  },
+  "native_execution": null,
+  "limitations": [
+    "Execution results are not independent peer acceptance",
+    "Live evidence index is updated only after review; no reviewer identity is invented",
+    "Separate Windows-native execution, when supplied, is distinguished from supplemental Linux batch ingestion/replay checks"
+  ]
+}

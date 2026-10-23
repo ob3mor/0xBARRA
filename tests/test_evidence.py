@@ -19,7 +19,6 @@ class EvidenceContractTests(unittest.TestCase):
             root=Path(directory);source=root/'source';output=root/'output'
             source.mkdir();output.mkdir();native=root/'native';native.mkdir()
             (native/'native-summary.json').write_text(json.dumps({'checks':{'direct_source_delivery':{'status':'FAIL','maximum_creation_to_verified_index_seconds':125.21}}}))
-            (native/'policy-summary.json').write_text(json.dumps({'checks':[]}))
             (output/'integration-summary.json').write_text(json.dumps({'checks':{
                 'rbac':{'status':'FAIL','error_type':'ApiError'},
                 'snapshot_restore':{'status':'PASS'},
@@ -31,6 +30,9 @@ class EvidenceContractTests(unittest.TestCase):
             self.assertEqual(cases['T11']['execution_status'],'NOT RUN')
             self.assertEqual(cases['T04']['execution_status'],'FAIL')
             self.assertEqual(cases['T14']['execution_status'],'NOT RUN')
+            self.assertIn('120-second',cases['T04']['expected'])
+            self.assertIn('windows-direct.yml',cases['T04']['command_reference'])
+            self.assertIn('windows-lab.yml',cases['T15']['command_reference'])
             self.assertNotIn('reviewer',cases['T15'])
 
     def setUp(self):
