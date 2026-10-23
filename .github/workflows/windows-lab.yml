@@ -50,6 +50,7 @@ jobs:
           name: windows-lab-redacted
           path: tests/evidence/private/windows-source
       - name: Start isolated authenticated Basic stack
+        id: stack
         run: |
           sudo sysctl -w vm.max_map_count=1048576
           python scripts/init_local.py
@@ -58,6 +59,7 @@ jobs:
       - name: Actual source delivery, outage, rules, RBAC, dashboard and restore
         run: python scripts/integration_lab.py --run --source tests/evidence/private/windows-source --output tests/evidence/private/integration-redacted
       - name: Prepare real browser and trust only the public lab CA
+        if: always() && steps.stack.outcome == 'success'
         run: |
           python -m pip install -r requirements-browser.txt
           python -m playwright install --with-deps chromium
@@ -68,7 +70,9 @@ jobs:
           if [ ! -f "$HOME/.pki/nssdb/cert9.db" ]; then certutil -N --empty-password -d "sql:$HOME/.pki/nssdb"; fi
           certutil -A -d "sql:$HOME/.pki/nssdb" -n CommandShieldLab -t 'C,,' -i infra/local/certs/ca.crt
       - name: Real Kibana browser login and dashboard screenshot
-        run: python scripts/check_kibana_browser.py --evidence tests/evidence/private/integration-redacted
+        if: always() && steps.stack.outcome == 'success'
+        run: |
+          python scripts/check_kibana_browser.py --evidence tests/evidence/private/integration-redacted
       - name: Assemble actual case evidence without inventing peer acceptance
         if: always()
         run: |

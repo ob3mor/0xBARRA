@@ -24,8 +24,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def compose(*args):
-    subprocess.run(['docker', 'compose', '--env-file', str(ROOT/'infra/local/.env'), '-f', str(ROOT/'infra/local/compose.yaml'), *args],
-                   check=True, capture_output=True, timeout=700)
+    command=['docker', 'compose', '--env-file', str(ROOT/'infra/local/.env'), '-f', str(ROOT/'infra/local/compose.yaml')]
+    try:
+        subprocess.run([*command,*args],check=True,capture_output=True,timeout=700)
+    except subprocess.SubprocessError:
+        # Inspect only container state. Never emit environment, health command
+        # output, rendered Compose secrets, or arbitrary application logs.
+        ids=subprocess.run([*command,'ps','-aq'],capture_output=True,text=True,timeout=30)
+        for container in ids.stdout.splitlines():
+            inspected=subprocess.run(['docker','inspect',container],capture_output=True,text=True,timeout=30)
+            if inspected.returncode==0:
+                info=json.loads(inspected.stdout)[0];state=info['State']
+                print(json.dumps({'container_service':info['Config'].get('Labels',{}).get('com.docker.compose.service'),
+                    'state':state['Status'],'exit_code':state['ExitCode'],'oom_killed':state['OOMKilled'],
+                    'health':state.get('Health',{}).get('Status')}),flush=True)
+        raise
 
 
 def forbid(client, path, method='GET', body=None, kibana=False):
@@ -154,7 +167,7 @@ def provision_roles(client, index, space, dashboard_id):
     available = {item.get('id') for item in features if isinstance(item, dict)} - {None}
     discover = next((name for name in ('discover','discover_v2') if name in available), None)
     dashboard = next((name for name in ('dashboard','dashboard_v2') if name in available), None)
-    security = next((name for name in ('siem','securitySolution') if name in available), None)
+    security = next((name for name in ('securitySolutionRulesV4','siem','securitySolution') if name in available), None)
     if not all((discover,dashboard,security)):
         # Feature identifiers are non-sensitive; recording them makes the next
         # reviewed mapping for this installed release explicit instead of guessed.
@@ -193,6 +206,25 @@ def provision_roles(client, index, space, dashboard_id):
     return results, users, roles
 
 
+def restore_diagnostics(client,index):
+    """Retain allocation decisions and counters, never endpoint data or paths."""
+    result={}
+    for key,path in [('health','/_cluster/health/'+index),('allocation','/_cluster/allocation/explain'),('recovery','/'+index+'/_recovery')]:
+        try:
+            value=client.request(path,'POST',{'index':index,'shard':0,'primary':True}) if key=='allocation' else client.request(path)
+            if key=='health':result[key]={k:value.get(k) for k in ('status','active_primary_shards','initializing_shards','unassigned_shards')}
+            elif key=='allocation':
+                import re
+                result[key]={'state':value.get('current_state'),'can_allocate':value.get('can_allocate'),
+                    'reason':value.get('unassigned_info',{}).get('reason'),
+                    'exception_classes':sorted(set(re.findall(r'\b[A-Za-z]+(?:Exception|Error)\b',value.get('unassigned_info',{}).get('details','')))),
+                    'decisions':[{'decider':d['decider'],'decision':d['decision']} for n in value.get('node_allocation_decisions',[]) for d in n.get('deciders',[])]}
+            else:result[key]=[{'stage':s.get('stage'),'type':s.get('type'),'primary':s.get('primary')} for v in value.values() for s in v.get('shards',[])]
+        except Exception as error:result[key]={'error_type':type(error).__name__,'http_status':getattr(error,'status',None)}
+    print(json.dumps({'restore_diagnostics':result}),flush=True)
+    return result
+
+
 def snapshot_restore(client,index,repo):
     print('Snapshot stage: register isolated repository',flush=True)
     client.request('/_snapshot/'+repo+'?master_timeout=45s&timeout=45s','PUT',{'type':'fs','settings':{'location':repo}})
@@ -207,18 +239,16 @@ def snapshot_restore(client,index,repo):
     print('Snapshot stage: restore into independent index',flush=True)
     restored=index+'-restore'
     client.request('/_snapshot/'+repo+'/sample/_restore?wait_for_completion=false','POST',{'indices':index,'include_global_state':False,'include_aliases':False,'rename_pattern':index,'rename_replacement':restored})
-    deadline=time.monotonic()+90
+    deadline=time.monotonic()+120
     while True:
         try:
             health=client.request('/_cluster/health/'+restored)
         except ApiError as error:
             if error.status!=503 or time.monotonic()>=deadline:raise
             time.sleep(3);continue
-        if health['status']!='red':break
+        if health.get('active_primary_shards',0)>=1 and not health.get('initializing_shards',0):break
         if time.monotonic()>=deadline:
-            allocation=client.request('/_cluster/allocation/explain','POST',{'index':restored,'shard':0,'primary':True})
-            deciders=sorted({decision['decider'] for node in allocation.get('node_allocation_decisions',[]) for decision in node.get('deciders',[]) if decision.get('decision')=='NO'})
-            print(json.dumps({'restore_unassigned_deciders':deciders}),flush=True)
+            restore_diagnostics(client,restored)
             raise ValueError('Restored primary did not allocate within the bounded window')
         time.sleep(3)
     # A freshly restored primary can report yellow while still initializing;
@@ -228,7 +258,9 @@ def snapshot_restore(client,index,repo):
             restored_count=client.request('/'+restored+'/_count')['count']
             break
         except ApiError as error:
-            if error.status!=503 or time.monotonic()>=deadline:raise
+            if error.status!=503 or time.monotonic()>=deadline:
+                restore_diagnostics(client,restored)
+                raise
             time.sleep(3)
     total=client.request('/'+index+'/_count')['count']
     if restored_count!=total:raise ValueError('Restored document count differs from source')
