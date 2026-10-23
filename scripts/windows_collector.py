@@ -1,5 +1,6 @@
 """Rawda/Omar: live private Windows source -> durable spool -> verified loopback TLS."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import datetime as dt
 import importlib.util
 import json
@@ -22,16 +23,20 @@ CHANNELS=('Security','Microsoft-Windows-PowerShell/Operational','Microsoft-Windo
 
 
 def run_once(state, channels, spool, mapper, client, index):
-    for channel in channels:
+    def read_channel(channel):
         result=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-File',str(ROOT/'windows/logging/Export-Events.ps1'),
                     '-Channel',channel,'-AfterRecordId',str(state['channels'].get(channel,0)),'-SinceUtc',state['since']],capture_output=True,timeout=60)
         if result.returncode:
             raise RuntimeError('A source channel is unavailable, disabled, denied, reset or failed; checkpoint not advanced')
-        record=json.loads(result.stdout.decode('utf-8-sig',errors='strict'))
-        events=[mapper.normalize(item,private_live=True) for item in record['records']]
-        spool.enqueue(events)
-        if record['records']:
-            state['channels'][channel]=max(int(item['record_id']) for item in record['records'])
+        return channel,json.loads(result.stdout.decode('utf-8-sig',errors='strict'))
+    # Native PowerShell startup is significant on hosted Windows. Read bounded
+    # independent channels concurrently; queue writes/checkpoints stay serial.
+    with ThreadPoolExecutor(max_workers=min(4,max(1,len(channels)))) as readers:
+        for channel,record in readers.map(read_channel,channels):
+            events=[mapper.normalize(item,private_live=True) for item in record['records']]
+            spool.enqueue(events)
+            if record['records']:
+                state['channels'][channel]=max(int(item['record_id']) for item in record['records'])
     # A failed delivery leaves committed events queued and will be replayed on restart.
     delivered=spool.flush(client,index)
     spool.prune_delivered()

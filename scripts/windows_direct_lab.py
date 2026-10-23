@@ -121,18 +121,24 @@ def source_probe(context,source_path):
     arguments=[sys.executable,str(ROOT/'scripts/windows_collector.py'),'--once','--private-state',str(private_state),
         '--api-key-file',str(key_file),'--ca',context['ca'],'--index',context['index']]
     for channel in channels:arguments.extend(['--channel',channel])
-    subprocess.run(arguments,capture_output=True,check=True,timeout=120)
+    try:subprocess.run(arguments,capture_output=True,check=True,timeout=120)
+    except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as error:
+        import re
+        match=re.search(r'Error type: ([A-Za-z]+)',(error.stderr or b'').decode('utf-8',errors='replace'))
+        report(context,'direct_source_delivery',{'status':'FAIL','stage':'actual collector CLI','error_type':type(error).__name__,
+            'collector_error_type':match.group(1) if match else None})
+        raise
     client=client_for(context)
     for event in expected:
         if client.request('/'+context['index']+'/_doc/'+identity(event))['_source']!=event:
             raise ValueError('Direct source/index fields differ')
     maximum=max((dt.datetime.now(dt.timezone.utc)-dt.datetime.fromisoformat(event['@timestamp'])).total_seconds() for event in expected)
-    if maximum>120:raise ValueError('Direct source delivery exceeded the original 120-second window')
-    report(context,'direct_source_delivery',{'status':'PASS','records_matched':len(expected),'event_codes':sorted({e['event']['code'] for e in expected}),
+    report(context,'direct_source_delivery',{'status':'PASS' if maximum<=120 else 'FAIL','records_matched':len(expected),'event_codes':sorted({e['event']['code'] for e in expected}),
         'maximum_creation_to_verified_index_seconds':round(maximum,2),'native_exporter_and_live_collector':True,'collector_cli_once':True,'tls_verification':True,
         'transport':'Actual Windows event reader -> durable private spool -> same-VM TLS loopback Elasticsearch',
         'matched_fields':['host.name','@timestamp','event.code','winlog.channel','winlog.record_id','process fields when supplied'],
         'limitation':'Controlled local sample; not a remote-network latency SLA'})
+    if maximum>120:raise ValueError('Direct source delivery exceeded the original 120-second window')
     (Path(context['root'])/'redacted/native-source-events.ndjson').write_text(''.join(json.dumps(mapper().normalize(record))+'\n' for record in records),encoding='utf-8')
 
 
