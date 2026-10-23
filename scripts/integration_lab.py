@@ -348,6 +348,7 @@ def main():
             raise ValueError('Outage changed the pending record set')
         compose('up','-d','--wait','--wait-timeout','600')
         sent = spool.flush(collector,index)
+        client.request('/'+index+'/_refresh','POST')
         for event in source:
             indexed = client.request('/'+index+'/_doc/'+identity(event))['_source']
             if indexed != event:

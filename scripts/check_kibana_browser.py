@@ -43,6 +43,10 @@ def main():
                 raise ValueError('Dashboard panel error observed')
         page.screenshot(path=str(args.evidence/'kibana-dashboard.png'),full_page=True)
         result.update(interactive_login_verified=True,dashboard_rendering='PASS',dashboard_screenshot='kibana-dashboard.png')
+        page.get_by_text('Detection alerts by severity',exact=False).first.scroll_into_view_if_needed()
+        page.get_by_text('medium',exact=True).first.wait_for(timeout=60000)
+        page.screenshot(path=str(args.evidence/'kibana-dashboard-counts.png'),full_page=True)
+        result['counts_screenshot']='kibana-dashboard-counts.png'
         stage='actual source Discover saved search'
         page.goto(f'https://localhost:5601/s/{dashboard["space"]}/goto/{dashboard["discover_slug"]}',wait_until='domcontentloaded',timeout=90000)
         stage='Discover source event 4104'

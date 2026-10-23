@@ -78,16 +78,41 @@ class Spool:
         if not re.fullmatch(r'commandshield-[a-z0-9-]+', index):
             raise ValueError('Collector target must be an explicit CommandShield index, never a wildcard')
         sent = 0
-        for event_id, payload in self.db.execute('SELECT id,payload FROM queue WHERE delivered=0 ORDER BY rowid').fetchall():
-            try:
-                client.request(f'/{index}/_create/{event_id}?refresh=wait_for', 'PUT', json.loads(payload))
-            except ApiError as error:
-                if error.status != 409:
-                    raise
-            # A request/response interruption leaves this event pending; replay uses the same ID.
+        rows=iter(self.db.execute('SELECT id,payload FROM queue WHERE delivered=0 ORDER BY rowid').fetchall())
+        carry=None
+        while True:
+            batch=[];lines=[];size=0
+            while len(batch)<100:
+                row=carry or next(rows,None)
+                carry=None
+                if row is None:break
+                event_id,payload=row
+                action=json.dumps({'create':{'_id':event_id}},separators=(',',':'))
+                length=len((action+'\n'+payload+'\n').encode('utf-8'))
+                if batch and size+length>4*1024*1024:
+                    carry=row;break
+                batch.append(row);lines.extend([action,payload]);size+=length
+            if not batch:break
+            # Keep create_doc-only credentials: explicit bulk refresh needs
+            # maintenance privileges. Normal index refresh handles visibility;
+            # lab verification can request a barrier with its separate admin.
+            response=client.request(f'/{index}/_bulk','POST',('\n'.join(lines)+'\n').encode('utf-8'),
+                headers={'Content-Type':'application/x-ndjson'})
+            items=response.get('items',[])
+            if len(items)!=len(batch):raise ValueError('Bulk response is incomplete; pending records retained')
+            accepted=[];failures=[]
+            for (event_id,_),item in zip(batch,items):
+                result=item.get('create',{})
+                if result.get('_id')!=event_id or type(result.get('status')) is not int:
+                    raise ValueError('Bulk acknowledgement identity/status mismatch; pending records retained')
+                if result['status'] in (201,409):accepted.append(event_id)
+                else:failures.append(result['status'])
+            # A lost response leaves all IDs pending. Partial success commits
+            # only matching successful/duplicate IDs; every failed item stays.
             with self.db:
-                self.db.execute('UPDATE queue SET delivered=1 WHERE id=?', (event_id,))
-            sent += 1
+                self.db.executemany('UPDATE queue SET delivered=1 WHERE id=?',[(event_id,) for event_id in accepted])
+            sent+=len(accepted)
+            if failures:raise ApiError(failures[0])
         return sent
 
     def close(self):

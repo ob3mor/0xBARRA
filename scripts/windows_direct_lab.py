@@ -123,7 +123,7 @@ def source_probe(context,source_path):
     for channel in channels:arguments.extend(['--channel',channel])
     cli_started=dt.datetime.now(dt.timezone.utc)
     first_created=min(dt.datetime.fromisoformat(event['@timestamp']) for event in expected)
-    try:subprocess.run(arguments,capture_output=True,check=True,timeout=120)
+    try:completed=subprocess.run(arguments,capture_output=True,check=True,timeout=120)
     except (subprocess.CalledProcessError,subprocess.TimeoutExpired) as error:
         import re
         match=re.search(r'Error type: ([A-Za-z]+)',(error.stderr or b'').decode('utf-8',errors='replace'))
@@ -133,6 +133,7 @@ def source_probe(context,source_path):
             'collector_cli_seconds':round((dt.datetime.now(dt.timezone.utc)-cli_started).total_seconds(),2)})
         raise
     client=client_for(context)
+    cli_result=json.loads(completed.stdout.decode('utf-8-sig').splitlines()[-1])
     for event in expected:
         if client.request('/'+context['index']+'/_doc/'+identity(event))['_source']!=event:
             raise ValueError('Direct source/index fields differ')
@@ -140,6 +141,7 @@ def source_probe(context,source_path):
     report(context,'direct_source_delivery',{'status':'PASS' if maximum<=120 else 'FAIL','records_matched':len(expected),'event_codes':sorted({e['event']['code'] for e in expected}),
         'pre_cli_seconds':round((cli_started-first_created).total_seconds(),2),
         'collector_cli_seconds':round((dt.datetime.now(dt.timezone.utc)-cli_started).total_seconds(),2),
+        'collector_records_delivered':cli_result.get('delivered_or_replayed'),
         'maximum_creation_to_verified_index_seconds':round(maximum,2),'native_exporter_and_live_collector':True,'collector_cli_once':True,'tls_verification':True,
         'transport':'Actual Windows event reader -> durable private spool -> same-VM TLS loopback Elasticsearch',
         'matched_fields':['host.name','@timestamp','event.code','winlog.channel','winlog.record_id','process fields when supplied'],
@@ -164,6 +166,7 @@ def recover(context,source_path):
         start(context)
         spool.flush(client_for(context,True),context['index'])
         client=client_for(context)
+        client.request('/'+context['index']+'/_refresh','POST')
         for event in events:
             if client.request('/'+context['index']+'/_doc/'+identity(event))['_source']!=event:raise ValueError('Recovered policy source identity mismatch')
         before=client.request('/'+context['index']+'/_count')['count']

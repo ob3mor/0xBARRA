@@ -47,6 +47,8 @@ def main():
         native_policy=json.loads((args.native/'policy-summary.json').read_text(encoding='utf-8-sig'))
         native_checks={item['name']:item.get('status') for item in native_policy.get('checks',[])}
         passed('T04',native.get('checks',{}).get('direct_source_delivery',{}).get('status')=='PASS','Actual native event reader/live collector delivered 4688/4104/Sysmon 1 with exact source fields within the measured original 120-second window; see separate Windows-native run')
+        if native.get('checks',{}).get('direct_source_delivery',{}).get('status')=='FAIL':
+            cases['T04']={'execution_status':'FAIL','reason':'Actual native collector verification failed; inspect the measured delivery time and native probe status','review_status':'AWAITING INDEPENDENT REVIEW'}
         passed('T14',native.get('checks',{}).get('outage_and_local_prevention',{}).get('status')=='PASS' and native_checks.get('Native Elastic outage with local prevention')=='PASS' and native_policy.get('rollback_verified') is True,'Native Elasticsearch stopped during actual scoped 8004 block and allowed CMD; durable policy-event queue replayed with exact identity and zero duplicates after restart, then Windows policy rolled back')
     if policy_checks.get('AppLocker runtime')=='FAIL':cases['T10']={'execution_status':'FAIL','reason':'Audit prerequisite failed; see actual redacted Windows policy summary','review_status':'AWAITING INDEPENDENT REVIEW'}
     manifest=[]
