@@ -48,7 +48,7 @@ def main():
         page.screenshot(path=str(args.evidence/'kibana-dashboard-counts.png'),full_page=True)
         result['counts_screenshot']='kibana-dashboard-counts.png'
         stage='actual source Discover saved search'
-        page.goto(f'https://localhost:5601/s/{dashboard["space"]}/goto/{dashboard["discover_slug"]}',wait_until='domcontentloaded',timeout=90000)
+        page.goto(f'https://localhost:5601/s/{dashboard["space"]}/app/r/s/{dashboard["discover_slug"]}',wait_until='domcontentloaded',timeout=90000)
         stage='Discover source event 4104'
         page.get_by_text('4104',exact=False).first.wait_for(timeout=90000)
         stage='Discover source event 4688'
