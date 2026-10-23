@@ -154,7 +154,9 @@ def provision_roles(client, index, space, dashboard_id):
     dashboard = next((name for name in ('dashboard','dashboard_v2') if name in available), None)
     security = next((name for name in ('siem','securitySolution') if name in available), None)
     if not all((discover,dashboard,security)):
-        raise ValueError('Installed release feature IDs need an explicit reviewed mapping')
+        # Feature identifiers are non-sensitive; recording them makes the next
+        # reviewed mapping for this installed release explicit instead of guessed.
+        raise ValueError('Installed release feature IDs need an explicit reviewed mapping; available: '+', '.join(sorted(available)))
     results, users, roles = [], [], []
     for persona, edit in (('investigator',False),('reviewer',False),('detection-editor',True)):
         name = space+'-'+persona
@@ -204,7 +206,11 @@ def snapshot_restore(client,index,repo):
     client.request('/_snapshot/'+repo+'/sample/_restore?wait_for_completion=false','POST',{'indices':index,'include_global_state':False,'include_aliases':False,'rename_pattern':index,'rename_replacement':restored})
     deadline=time.monotonic()+90
     while True:
-        health=client.request('/_cluster/health/'+restored)
+        try:
+            health=client.request('/_cluster/health/'+restored)
+        except ApiError as error:
+            if error.status!=503 or time.monotonic()>=deadline:raise
+            time.sleep(3);continue
         if health['status']!='red':break
         if time.monotonic()>=deadline:
             allocation=client.request('/_cluster/allocation/explain','POST',{'index':restored,'shard':0,'primary':True})
@@ -212,7 +218,15 @@ def snapshot_restore(client,index,repo):
             print(json.dumps({'restore_unassigned_deciders':deciders}),flush=True)
             raise ValueError('Restored primary did not allocate within the bounded window')
         time.sleep(3)
-    restored_count=client.request('/'+restored+'/_count')['count']
+    # A freshly restored primary can report yellow while still initializing;
+    # the first search then fails with a transient 503 until recovery ends.
+    while True:
+        try:
+            restored_count=client.request('/'+restored+'/_count')['count']
+            break
+        except ApiError as error:
+            if error.status!=503 or time.monotonic()>=deadline:raise
+            time.sleep(3)
     total=client.request('/'+index+'/_count')['count']
     if restored_count!=total:raise ValueError('Restored document count differs from source')
     return {'status':'PASS','original_count':total,'restored_count':restored_count,
@@ -341,7 +355,9 @@ def main():
             'es_jvm_heap_bytes':node.get('jvm',{}).get('mem',{}).get('heap_used_in_bytes'),'retention_days':7,
             'limitation':'Tiny controlled workload; not a production sizing estimate or endpoint ASR/outage proof'}
         phase='restart persistence with actual indexed data'
-        compose('restart','elasticsearch','kibana')
+        # stop + up --wait is the proven outage-stage pattern; compose restart
+        # has no health gate and hung past its stop timeout on the hosted runner.
+        compose('stop','elasticsearch','kibana')
         compose('up','-d','--wait','--wait-timeout','600')
         if client.request('/'+index+'/_count')['count']!=total:raise ValueError('Indexed data did not survive service restart')
         if client.request('/_license')['license']['type']!='basic':raise ValueError('Basic license changed after restart')
