@@ -12,6 +12,8 @@ The runtime implementation is `scripts/integration_lab.py:provision_roles`. Actu
 
 The installed Basic release's actual feature IDs are discovered through /api/features (Discover, Dashboard and Security). Roles are created through the supported Kibana role API so space privileges are translated correctly. No wildcard indices/spaces or superuser runtime identities are used. API-key permission is limited to manage_own_api_key for the detection editor, not all-user administration. Scheduled rule behavior and UI editing are tested separately.
 
+For 9.5.5, the observed catalogue exposes `discover_v2`, `dashboard_v2` and `securitySolutionRulesV4`. The rules feature explicitly separates read and all API/alerting privileges in [the release's feature definition](https://github.com/elastic/kibana/blob/v9.5.5/x-pack/solutions/security/packages/features/src/rules/v4_features/kibana_features.ts). Unknown catalogues fail closed; feature registration alone does not prove the dedicated identity tests passed.
+
 Elasticsearch/Kibana listen only on loopback with authenticated HTTPS. Separate endpoints use an independently authorized private SSH tunnel and trusted public CA. No public listener, trial activation or Azure resource is configured.
 
 Retention verification applies a seven-day ILM policy only to the unique integration index and reads back the actual managed state. Seven days of elapsed deletion is not simulated. The SQLite collector bounds logical payloads to 64 MiB, one event to 1 MiB and the queue to 10,000 records. Database/WAL overhead needs additional disk space. Delivered receipts are pruned; deduplication remains in Elasticsearch stable document IDs. Source logs may rotate during prolonged outages; monitor errors/capacity.

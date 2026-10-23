@@ -2,9 +2,9 @@
 
 `provision.py` creates actual saved objects on the installed Kibana release, preserving API-returned IDs. It is invoked by the opt-in disposable integration lab; it does not run against an arbitrary production space.
 
-Five saved searches cover PowerShell, CMD, WMI provider ancestry, service execution and audited/blocked policy outcomes. Rows expose original event codes, timestamps, record IDs, process/parent and synthetic labels. Four native count visualizations show hosts, policy outcomes, synthetic versus real source, and actual scheduled-alert severity. Nine panels use separate telemetry/alert data views. Synthetic detection data remains explicitly labelled; no production incident is implied.
+Five inline Discover sessions cover PowerShell, CMD, WMI provider ancestry, service execution and audited/blocked policy outcomes. Rows expose event codes, timestamps, record IDs, process/parent and synthetic labels; identities/commands in the public evidence are redacted. Four native ES|QL count tables show hosts, policy outcomes, synthetic versus actual source, and scheduled-alert severity. Nine panels query the exact telemetry or space-scoped alert index. Synthetic detection data remains explicitly labelled; no production incident is implied.
 
-The harness deep-exports the real dashboard plus references to dashboard.ndjson, rejects unresolved references, imports into a separate restore space and reads back the restored dashboard. Creation/export/import is an API check; browser rendering is a separate check.
+The harness deep-exports the real dashboard plus references to dashboard.ndjson, rejects unresolved references, imports into a separate restore space and reads back the restored dashboard. Native 9.5 panels are stored inline, so a valid export can contain only one dashboard object. Creation/export/import passed in run 39881370269; browser rendering is a separate check.
 
 `check_kibana_browser.py` performs an actual Chromium login using private local credentials, verifies trusted TLS without a bypass, opens the actual dashboard, checks rendered titles/errors and saves kibana-dashboard.png only after authentication. Browser-summary.json must say PASS before a usable screenshot/render claim is made. The workflow trusts only the generated public CA in system/NSS stores. No invented screenshot or hand-authored export is supplied.
 

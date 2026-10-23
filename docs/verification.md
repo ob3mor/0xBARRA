@@ -6,7 +6,7 @@ The exact private repository is ob3mor/Threate-WIN-Hunter. Local authenticated G
 
 | Check | Result and evidence |
 |---|---|
-| Current local implementation checks | 48 Python tests ran successfully, including one documented Windows symlink skip; sample validator, repository validator and diff whitespace check passed |
+| Current local implementation checks | 49 Python tests ran successfully, including one documented Windows symlink skip; sample validator, repository validator and diff whitespace check passed |
 | Merged foundation | PR #1, then [PR #2](https://github.com/ob3mor/Threate-WIN-Hunter/pull/2), squash 4ea6c179095bb29731a7b839c1673937e9e4277d; owner-requested acceptance, no independent peer review claimed |
 | Basic Docker/TLS/auth/EQL/restart | [39863088030](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39863088030); actual synthetic EQL search, distinct from scheduled rule alerts |
 | Merged-main static CI | [39864527998](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39864527998) |
@@ -14,6 +14,9 @@ The exact private repository is ob3mor/Threate-WIN-Hunter. Local authenticated G
 | Actual policy recovery | Windows job in [39871069521](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39871069521) passed Audit 8003, scoped block 8004, ordinary CMD, local/effective AppLocker restoration and original ASR states |
 | Actual direct Windows collector | Entire [39872033672](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39872033672) passed: signed/hash-verified native Elasticsearch 9.5.5 Basic, verified loopback TLS, live native event reader/private durable collector, eight matched source records, maximum creation-to-verified-index time 79.19 seconds |
 | Local prevention during outage | Same native run: Elasticsearch stopped, actual scoped 8004 block and ordinary allowed CMD, durable queue/recovery, exact source/index identity and zero replay duplicates, followed by policy rollback |
+| Actual full Windows collector CLI | Entire [39881370276](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39881370276) passed: private ACL/checkpoint/key files, actual `windows_collector.py --once`, eight source records, maximum 110.94 seconds, concurrent outage/prevention and exact rollback. Original redacted artifacts and hashes are retained under `tests/evidence/runs/native-39881370276/` |
+| Scheduled rules and dashboard API | [39881370269](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39881370269): ten actual redacted source records delivered/replayed; all four persisted scheduled rules succeeded with expected synthetic fixture ancestry, CMD tuning preserved the positive and removed its benign control, and nine native dashboard panels exported/imported. Overall run failed RBAC mapping and snapshot/restart; browser was not executed in this run |
+| Arwa research integration | [PR #3](https://github.com/ob3mor/Threate-WIN-Hunter/pull/3) merged as `544a4de388a552990335f98a132ffc4c2185de24` after conflict resolution, research corrections and [successful Windows/Linux static CI](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39874368789). This is code/document review, not independent operational QA |
 | Measured CMD refinement | Integration artifact from 39871069521: two synthetic controls, before 1 positive + 1 benign alert, after 1 positive + 0 benign alerts; successful scheduled runs. This is not a production false-positive rate |
 
 The Windows-native node is a separate ephemeral test deployment, not proof of a remote private network path or a replacement for the Linux Compose stack. Raw source names/scripts/commands stay private. Redacted artifact transfer to Linux is a second, explicitly batch transport path.

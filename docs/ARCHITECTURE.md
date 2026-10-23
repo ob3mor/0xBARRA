@@ -42,7 +42,7 @@ Synthetic fixtures use commandshield.synthetic=true and must not be mixed into p
 
 ## Integration ownership
 
-Omar maintains local infrastructure and interfaces; Hager exports/reverts policy; Rawda supplies actual source telemetry; Arwa validates mappings and detection queries; Mariam checks evidence, benign cases and outcome semantics. Shared contracts change through PR review. dashboards/ contains a specification until a real Kibana export is validated.
+Omar maintains local infrastructure and interfaces; Hager exports/reverts policy; Rawda supplies actual source telemetry; Arwa validates mappings and detection queries; Mariam checks evidence, benign cases and outcome semantics. Shared contracts change through PR review. `dashboards/provision.py` creates native 9.5 dashboards, exports actual persisted objects and verifies import into a separate space. API success and browser rendering remain separate recorded checks; see [verification](verification.md).
 
 ## Failure modes
 
