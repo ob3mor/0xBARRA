@@ -36,6 +36,10 @@ The stack uses matching pinned Elasticsearch/Kibana versions, Basic licensing, a
 
 Kibana: https://localhost:5601. Elasticsearch: https://localhost:9200. The initial lab administrator is `elastic`; read its password locally from `infra/local/secrets/elastic_password.txt`. Do not paste it in Trello, chat or GitHub. Give teammates individual least-privilege identities after [RBAC setup](docs/rbac-matrix.md).
 
+## Windows lab (disposable VM only)
+
+Policy and telemetry experiments never run on a primary workstation. On a disposable isolated Windows VM or a fresh hosted Windows runner, [Invoke-PolicyLab.ps1](windows/policies/README.md) exports the exact AppLocker/ASR baseline, requires actual Audit 8003 and scoped block 8004 events with ordinary CMD still allowed, and restores the original state before reporting success; [Invoke-TelemetryLab.ps1](windows/logging/README.md) enables 4688, 4104 and Sysmon 1 temporarily and reverts every setting it changed. Delivery runs through the durable private collector to verified-TLS Elasticsearch. A non-hosted VM additionally requires a private lab attestation file. CI uploads only redacted summaries; snapshot recovery stays NOT RUN and is recorded as a limit. Read [verification](docs/verification.md) for the actual runs and current limits.
+
 ## Project map
 
 | Path | Purpose | Owner |
@@ -47,7 +51,7 @@ Kibana: https://localhost:5601. Elasticsearch: https://localhost:9200. The initi
 | tests/, docs/playbooks/ | Test matrix, evidence and QA | Mariam |
 | dashboards/ | Native Kibana provisioning, actual export/import and browser verification | Omar |
 
-[Scope](docs/scope.md) · [Architecture](docs/ARCHITECTURE.md) · [Contributor workflow](docs/WORKFLOW.md) · [Task index](docs/TASKS.md) · [Endpoint onboarding](docs/endpoint-onboarding.md) · [Rollback](docs/rollback.md) · [QA matrix](tests/test-matrix.md) · [Dashboard specification](dashboards/README.md) · [RBAC](docs/rbac-matrix.md) · [Security](SECURITY.md)
+[Scope](docs/scope.md) · [Architecture](docs/ARCHITECTURE.md) · [Contributor workflow](docs/WORKFLOW.md) · [Task index](docs/TASKS.md) · [Verification](docs/verification.md) · [Endpoint onboarding](docs/endpoint-onboarding.md) · [Rollback](docs/rollback.md) · [QA matrix](tests/test-matrix.md) · [Dashboard specification](dashboards/README.md) · [RBAC](docs/rbac-matrix.md) · [Security](SECURITY.md)
 
 ## Inspect, validate and investigate
 
