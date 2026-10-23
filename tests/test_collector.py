@@ -13,14 +13,21 @@ ROOT = Path(__file__).resolve().parents[1]
 class Receiver:
     def __init__(self, fail=False):
         self.fail, self.docs = fail, {}
+        self.rejected=set();self.calls=[];self.lose_response=False
 
-    def request(self, path, method, body):
+    def request(self, path, method, body, headers=None):
         if self.fail:
             raise ApiError(503)
-        event_id = path.split('/')[-1].split('?')[0]
-        if event_id in self.docs:
-            raise ApiError(409)
-        self.docs[event_id] = body
+        self.calls.append(len(body))
+        lines=[json.loads(line) for line in body.decode().splitlines()]
+        items=[]
+        for action,event in zip(lines[::2],lines[1::2]):
+            event_id=action['create']['_id']
+            status=503 if event_id in self.rejected else 409 if event_id in self.docs else 201
+            if status==201:self.docs[event_id]=event
+            items.append({'create':{'_id':event_id,'status':status}})
+        if self.lose_response:raise ApiError(503)
+        return {'items':items}
 
 
 class CollectorTests(unittest.TestCase):
@@ -44,6 +51,36 @@ class CollectorTests(unittest.TestCase):
             self.assertEqual(spool.pending(), 0)
             self.assertEqual(len(receiver.docs), len(self.events))
             spool.close()
+
+    def test_partial_bulk_failure_retains_only_unacknowledged_items(self):
+        with tempfile.TemporaryDirectory() as directory:
+            spool=Spool(Path(directory)/'spool.db');spool.enqueue(self.events)
+            receiver=Receiver();receiver.rejected={identity(self.events[2])}
+            with self.assertRaises(ApiError):spool.flush(receiver,'commandshield-test')
+            self.assertEqual(spool.pending(),1)
+            self.assertEqual(len(receiver.docs),len(self.events)-1)
+            receiver.rejected.clear()
+            self.assertEqual(spool.flush(receiver,'commandshield-test'),1)
+            self.assertEqual(len(receiver.docs),len(self.events));spool.close()
+
+    def test_lost_bulk_response_replays_without_duplicates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            spool=Spool(Path(directory)/'spool.db');spool.enqueue(self.events)
+            receiver=Receiver();receiver.lose_response=True
+            with self.assertRaises(ApiError):spool.flush(receiver,'commandshield-test')
+            self.assertEqual(spool.pending(),len(self.events))
+            receiver.lose_response=False
+            self.assertEqual(spool.flush(receiver,'commandshield-test'),len(self.events))
+            self.assertEqual(len(receiver.docs),len(self.events));spool.close()
+
+    def test_bulk_byte_bound_avoids_a_refresh_request_for_each_event(self):
+        with tempfile.TemporaryDirectory() as directory:
+            events=json.loads(json.dumps(self.events[:5]))
+            for event in events:event['message']='x'*900000
+            spool=Spool(Path(directory)/'spool.db');spool.enqueue(events)
+            receiver=Receiver();self.assertEqual(spool.flush(receiver,'commandshield-test'),5)
+            self.assertEqual(len(receiver.calls),2)
+            self.assertTrue(all(size<=4*1024*1024 for size in receiver.calls));spool.close()
 
     def test_capacity_is_atomic_and_no_data_silently_dropped(self):
         with tempfile.TemporaryDirectory() as directory:

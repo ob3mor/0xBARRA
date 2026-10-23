@@ -17,16 +17,20 @@ class EvidenceContractTests(unittest.TestCase):
     def test_execution_report_keeps_attempted_failures_distinct_from_unavailable_cases(self):
         with tempfile.TemporaryDirectory() as directory:
             root=Path(directory);source=root/'source';output=root/'output'
-            source.mkdir();output.mkdir()
+            source.mkdir();output.mkdir();native=root/'native';native.mkdir()
+            (native/'native-summary.json').write_text(json.dumps({'checks':{'direct_source_delivery':{'status':'FAIL','maximum_creation_to_verified_index_seconds':125.21}}}))
+            (native/'policy-summary.json').write_text(json.dumps({'checks':[]}))
             (output/'integration-summary.json').write_text(json.dumps({'checks':{
                 'rbac':{'status':'FAIL','error_type':'ApiError'},
                 'snapshot_restore':{'status':'PASS'},
                 'restart_persistence':{'status':'FAIL','error_type':'CalledProcessError'}}}))
-            subprocess.run([sys.executable,str(ROOT/'scripts/summarize_lab.py'),'--source',str(source),'--integration',str(output)],check=True,capture_output=True)
+            subprocess.run([sys.executable,str(ROOT/'scripts/summarize_lab.py'),'--source',str(source),'--integration',str(output),'--native',str(native)],check=True,capture_output=True)
             cases=json.loads((output/'execution-matrix.json').read_text())['cases']
             self.assertEqual(cases['T15']['execution_status'],'FAIL')
             self.assertEqual(cases['T16']['execution_status'],'FAIL')
             self.assertEqual(cases['T11']['execution_status'],'NOT RUN')
+            self.assertEqual(cases['T04']['execution_status'],'FAIL')
+            self.assertEqual(cases['T14']['execution_status'],'NOT RUN')
             self.assertNotIn('reviewer',cases['T15'])
 
     def setUp(self):

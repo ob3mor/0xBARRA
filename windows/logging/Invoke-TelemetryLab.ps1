@@ -82,6 +82,9 @@ try {
     Invoke-Sysmon @('-accepteula','-i',('"' + $config + '"')) 'install' | Out-Null
     $sysmonInstalled = $true
     $stage = 'benign command execution'
+    # Exclude setup chatter from the event scan, while retaining the real
+    # creation time of every marker. Setup can generate large script blocks.
+    $markerStarted = Get-Date
     & powershell.exe -NoProfile -NonInteractive -Command "Write-Output '$marker'" | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Benign PowerShell command failed.' }
     & cmd.exe /c "echo $marker" | Out-Null
@@ -97,7 +100,7 @@ try {
     )
     $stage = 'source collection'
     foreach ($source in $sources) {
-        $found = @(Get-WinEvent -FilterHashtable @{LogName=$source.Name; Id=$source.Id; StartTime=$started} -ErrorAction SilentlyContinue | Where-Object { $_.ToXml().Contains($marker) })
+        $found = @(Get-WinEvent -FilterHashtable @{LogName=$source.Name; Id=$source.Id; StartTime=$markerStarted} -ErrorAction SilentlyContinue | Where-Object { $_.ToXml().Contains($marker) })
         foreach ($event in $found) {
             [xml]$xml = $event.ToXml()
             $data = @{}
@@ -109,6 +112,7 @@ try {
     }
     # Raw records are temporary/private only; a separate allowlist mapper redacts them.
     Write-LabJson $records.ToArray() (Join-Path $private 'source-records.json')
+    Write-LabJson @{marker_generation_and_source_scan_seconds=[Math]::Round(((Get-Date)-$markerStarted).TotalSeconds,2)} (Join-Path $safe 'collection-timing.json')
     if ($PrivateCollectorContext) {
         & python (Join-Path $PSScriptRoot '../../scripts/windows_direct_lab.py') --action source --context $PrivateCollectorContext --source (Join-Path $private 'source-records.json')
         if ($LASTEXITCODE -ne 0) { throw 'Direct native source delivery verification failed.' }
