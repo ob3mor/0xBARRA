@@ -1,0 +1,44 @@
+{
+  "run_url": "https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39982987945",
+  "implementation_head": "c84c762808a7c5771e5f0c9a75478549fb9b7969",
+  "tested_merge_commit": "b7eb2b014c0a7d6bae352d4208149ea9701c8cc0",
+  "overall_workflow": "PASS",
+  "independent_review": "not claimed",
+  "artifacts": [
+    {
+      "path": "native-summary.json",
+      "sha256": "cdbbd3b8af33e0e74a8be873b64d0f45ad32cfa050d4984902f5f340a35f8220",
+      "redacted": true
+    },
+    {
+      "path": "native-source-events.ndjson",
+      "sha256": "68388b561484130dcbff2869543fb28cb9c70925f8ca46c8d205cb0b4f0908d2",
+      "redacted": true
+    },
+    {
+      "path": "telemetry-summary.json",
+      "sha256": "54d7b82a271e122dffae30475002460aea99b66e7d17b264c3d2ff98d2fe83a6",
+      "redacted": true
+    },
+    {
+      "path": "telemetry-rollback.json",
+      "sha256": "e015d6d693bcf123dc708d3d2be6b15455abc031fab473499f9a738e497b77b8",
+      "redacted": true
+    },
+    {
+      "path": "collection-timing.json",
+      "sha256": "d02403f6e847b6097ab621b79b62bde1e5cc683a2808904f90fb75c6b3fb6ae1",
+      "redacted": true
+    },
+    {
+      "path": "policy-summary.json",
+      "sha256": "6df75f3dbbe3ce9ee9591fa02ec111ee2690a23d2b52f7927348a4e66e5939f9",
+      "redacted": true
+    },
+    {
+      "path": "policy-events.ndjson",
+      "sha256": "d6a3d8c6aba95276d9c79bf6d0e6f84e3f7a36fb7326ad0ae6ae398436d7c386",
+      "redacted": true
+    }
+  ]
+}

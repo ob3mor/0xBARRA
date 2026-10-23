@@ -9,3 +9,4 @@ tests/evidence/runs/**/*.json -text whitespace=cr-at-eol
 tests/evidence/runs/**/*.ndjson -text whitespace=cr-at-eol
 tests/evidence/runs/**/*.png -text
 tests/evidence/runs/**/stage-log.txt -text whitespace=cr-at-eol
+tests/evidence/runs/**/*.md -text whitespace=cr-at-eol

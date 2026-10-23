@@ -44,13 +44,28 @@ def main():
     native=None
     if args.native:
         native=json.loads((args.native/'native-summary.json').read_text())
-        native_policy=json.loads((args.native/'policy-summary.json').read_text(encoding='utf-8-sig'))
+        native_policy_path=args.native/'policy-summary.json'
+        native_policy=json.loads(native_policy_path.read_text(encoding='utf-8-sig')) if native_policy_path.exists() else {}
         native_checks={item['name']:item.get('status') for item in native_policy.get('checks',[])}
         passed('T04',native.get('checks',{}).get('direct_source_delivery',{}).get('status')=='PASS','Actual native event reader/live collector delivered 4688/4104/Sysmon 1 with exact source fields within the measured original 120-second window; see separate Windows-native run')
         if native.get('checks',{}).get('direct_source_delivery',{}).get('status')=='FAIL':
             cases['T04']={'execution_status':'FAIL','reason':'Actual native collector verification failed; inspect the measured delivery time and native probe status','review_status':'AWAITING INDEPENDENT REVIEW'}
         passed('T14',native.get('checks',{}).get('outage_and_local_prevention',{}).get('status')=='PASS' and native_checks.get('Native Elastic outage with local prevention')=='PASS' and native_policy.get('rollback_verified') is True,'Native Elasticsearch stopped during actual scoped 8004 block and allowed CMD; durable policy-event queue replayed with exact identity and zero duplicates after restart, then Windows policy rolled back')
     if policy_checks.get('AppLocker runtime')=='FAIL':cases['T10']={'execution_status':'FAIL','reason':'Audit prerequisite failed; see actual redacted Windows policy summary','review_status':'AWAITING INDEPENDENT REVIEW'}
+    definitions={case['id']:case for case in json.loads((Path(__file__).resolve().parents[1]/'tests/cases.json').read_text())}
+    for case,record in cases.items():
+        native_case=case in ('T04','T14') and native is not None
+        windows_case=case in ('T01','T02','T03','T10','T11','T12','T13')
+        record['expected']=definitions[case]['pass']
+        record['actual']=record.get('proof',record.get('reason'))
+        record['commit']=(native if native_case else integration).get('commit')
+        record['tested_at']=(native if native_case else integration).get('tested_at')
+        record['command_reference']=('.github/workflows/windows-direct.yml: direct step; python scripts/windows_direct_lab.py' if native_case else
+            '.github/workflows/windows-lab.yml: source/policy steps; exact guarded PowerShell invocation and benign commands in windows/logging/Invoke-TelemetryLab.ps1 or windows/policies/Invoke-PolicyLab.ps1' if windows_case else
+            '.github/workflows/windows-lab.yml: integration step; python scripts/integration_lab.py --run --source tests/evidence/private/windows-source --output tests/evidence/private/integration-redacted')
+        record['environment']=('Disposable Windows-native verified-TLS loopback lab' if native_case else
+            telemetry.get('os_caption','Windows source environment not recorded') if windows_case else
+            'Disposable Linux Compose Basic/TLS lab; original indexed source is redacted Windows artifact transfer')
     manifest=[]
     for path in sorted(args.integration.iterdir()):
         if path.is_file() and path.name not in ('execution-matrix.json','execution-report.md'):manifest.append({'name':path.name,'sha256':hashlib.sha256(path.read_bytes()).hexdigest()})

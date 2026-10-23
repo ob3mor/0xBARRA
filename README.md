@@ -56,7 +56,7 @@ Use a **disposable isolated Windows lab** with recovery access. Follow the [logg
 
 ## Validation status
 
-Local validation currently passes **50 tests**, with one documented Windows symlink skip. Hosted runs have verified actual Windows collection, scoped AppLocker prevention during an Elastic outage, exact rollback, four scheduled rules using synthetic inputs, and native dashboard export/import.
+Local validation currently passes **53 tests**, with one documented Windows symlink skip. Hosted runs verify Windows collection within 32.11 seconds, scoped AppLocker prevention during an Elastic outage, exact rollback, four scheduled rules using synthetic inputs, dashboard/Discover rendering, role permissions and index restore/restart.
 
 Operational checks and independent acceptance remain tracked in the [verification record](docs/verification.md). ASR behavior and Windows VM snapshot recovery are unproven. Synthetic detection tests are explicitly labelled and remain separate from endpoint evidence.
 

@@ -1,0 +1,6 @@
+﻿{
+    "sysmon_removed":  true,
+    "registry_values_restored":  true,
+    "audit_policy_restored":  true,
+    "verified_at":  "2026-10-23T16:03:27.5642692Z"
+}
