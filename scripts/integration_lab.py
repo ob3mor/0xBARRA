@@ -149,14 +149,17 @@ def scheduled_rules(client, index, space, output):
 def provision_roles(client, index, space, dashboard_id):
     client.prefix = ''
     features = client.request('/api/features', kibana=True)
-    available = {item['id'] for item in features}
+    if isinstance(features, dict):
+        features = features.get('features', [])
+    available = {item.get('id') for item in features if isinstance(item, dict)} - {None}
     discover = next((name for name in ('discover','discover_v2') if name in available), None)
     dashboard = next((name for name in ('dashboard','dashboard_v2') if name in available), None)
     security = next((name for name in ('siem','securitySolution') if name in available), None)
     if not all((discover,dashboard,security)):
         # Feature identifiers are non-sensitive; recording them makes the next
         # reviewed mapping for this installed release explicit instead of guessed.
-        raise ValueError('Installed release feature IDs need an explicit reviewed mapping; available: '+', '.join(sorted(available)))
+        reported = sorted(available) or ['(empty feature catalogue returned)']
+        raise ValueError('Installed release feature IDs need an explicit reviewed mapping; available: '+', '.join(reported[:80]))
     results, users, roles = [], [], []
     for persona, edit in (('investigator',False),('reviewer',False),('detection-editor',True)):
         name = space+'-'+persona
