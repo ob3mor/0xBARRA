@@ -1,0 +1,28 @@
+{
+  "run_url": "https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39942160825",
+  "implementation_head": "1d5b74b080704f4c721df4fae2f79b6fabab689d",
+  "overall_result": "FAIL",
+  "independent_review": "not claimed",
+  "artifacts": [
+    {
+      "path": "dashboard.json",
+      "sha256": "42085d63bc49de9207d96920b859b771376945adbed3cc7690ea098e02a0371f",
+      "redacted": true
+    },
+    {
+      "path": "dashboard.ndjson",
+      "sha256": "0df23b7da40eac3c9ffa476103adafb552d31b6cc82cb28fe23c1798c978c8f1",
+      "redacted": true
+    },
+    {
+      "path": "rules.ndjson",
+      "sha256": "2ee3243d8b3f4eaeee5dc50720a9643515ec60419f8fb7a0c6884a8b4c27bcd4",
+      "redacted": true
+    },
+    {
+      "path": "stage-log.txt",
+      "sha256": "154724359faa2d1b23b1a09400e7fc7e7ec5b9009daf455cac8cf60e7e39b6c1",
+      "redacted": true
+    }
+  ]
+}

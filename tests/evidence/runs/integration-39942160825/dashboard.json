@@ -1,0 +1,381 @@
+{
+  "description": "Actual redacted lab telemetry and explicitly synthetic rule inputs. No production incident is implied.",
+  "options": {
+    "use_margins": true,
+    "hide_panel_titles": false,
+    "auto_apply_filters": true,
+    "hide_panel_borders": false,
+    "sync_colors": false,
+    "sync_tooltips": false,
+    "sync_cursor": true
+  },
+  "tags": [],
+  "time_range": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "title": "CommandShield investigation lab",
+  "filters": [],
+  "panels": [
+    {
+      "grid": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 15
+      },
+      "config": {
+        "title": "PowerShell \u2014 CommandShield",
+        "description": "Actual source is pseudonymized; invented scenarios are labelled synthetic=true. Expand rows for source identities.",
+        "tabs": [
+          {
+            "sort": [
+              {
+                "name": "@timestamp",
+                "direction": "desc"
+              }
+            ],
+            "column_order": [
+              "@timestamp",
+              "host.name",
+              "event.code",
+              "winlog.record_id",
+              "process.name",
+              "process.parent.name",
+              "commandshield.synthetic"
+            ],
+            "rows_per_page": 10,
+            "header_row_height": 3,
+            "density": "compact",
+            "query": {
+              "expression": "event.code : \"4104\" or process.name : (\"powershell.exe\" or \"pwsh.exe\")",
+              "language": "kql"
+            },
+            "filters": [],
+            "data_source": {
+              "type": "data_view_spec",
+              "index_pattern": "commandshield-integration-c8d6d288f582",
+              "time_field": "@timestamp"
+            },
+            "view_mode": "documents"
+          }
+        ]
+      },
+      "id": "01f1432d-8b99-43ef-b639-c0549c33b796",
+      "type": "discover_session"
+    },
+    {
+      "grid": {
+        "x": 24,
+        "y": 0,
+        "w": 24,
+        "h": 15
+      },
+      "config": {
+        "title": "CMD \u2014 CommandShield",
+        "description": "Actual source is pseudonymized; invented scenarios are labelled synthetic=true. Expand rows for source identities.",
+        "tabs": [
+          {
+            "sort": [
+              {
+                "name": "@timestamp",
+                "direction": "desc"
+              }
+            ],
+            "column_order": [
+              "@timestamp",
+              "host.name",
+              "event.code",
+              "winlog.record_id",
+              "process.name",
+              "process.parent.name",
+              "commandshield.synthetic"
+            ],
+            "rows_per_page": 10,
+            "header_row_height": 3,
+            "density": "compact",
+            "query": {
+              "expression": "process.name : \"cmd.exe\"",
+              "language": "kql"
+            },
+            "filters": [],
+            "data_source": {
+              "type": "data_view_spec",
+              "index_pattern": "commandshield-integration-c8d6d288f582",
+              "time_field": "@timestamp"
+            },
+            "view_mode": "documents"
+          }
+        ]
+      },
+      "id": "5e6038f6-481f-4a61-86f6-58d09d3369b0",
+      "type": "discover_session"
+    },
+    {
+      "grid": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 15
+      },
+      "config": {
+        "title": "WMI provider context \u2014 CommandShield",
+        "description": "Actual source is pseudonymized; invented scenarios are labelled synthetic=true. Expand rows for source identities.",
+        "tabs": [
+          {
+            "sort": [
+              {
+                "name": "@timestamp",
+                "direction": "desc"
+              }
+            ],
+            "column_order": [
+              "@timestamp",
+              "host.name",
+              "event.code",
+              "winlog.record_id",
+              "process.name",
+              "process.parent.name",
+              "commandshield.synthetic"
+            ],
+            "rows_per_page": 10,
+            "header_row_height": 3,
+            "density": "compact",
+            "query": {
+              "expression": "process.parent.name : (\"wmiprvse.exe\" or \"WmiPrvSE.exe\")",
+              "language": "kql"
+            },
+            "filters": [],
+            "data_source": {
+              "type": "data_view_spec",
+              "index_pattern": "commandshield-integration-c8d6d288f582",
+              "time_field": "@timestamp"
+            },
+            "view_mode": "documents"
+          }
+        ]
+      },
+      "id": "a4e827bb-baa5-4116-8e37-f07be0739a15",
+      "type": "discover_session"
+    },
+    {
+      "grid": {
+        "x": 24,
+        "y": 15,
+        "w": 24,
+        "h": 15
+      },
+      "config": {
+        "title": "Service execution context \u2014 CommandShield",
+        "description": "Actual source is pseudonymized; invented scenarios are labelled synthetic=true. Expand rows for source identities.",
+        "tabs": [
+          {
+            "sort": [
+              {
+                "name": "@timestamp",
+                "direction": "desc"
+              }
+            ],
+            "column_order": [
+              "@timestamp",
+              "host.name",
+              "event.code",
+              "winlog.record_id",
+              "process.name",
+              "process.parent.name",
+              "commandshield.synthetic"
+            ],
+            "rows_per_page": 10,
+            "header_row_height": 3,
+            "density": "compact",
+            "query": {
+              "expression": "event.code : (\"7045\" or \"4697\") or process.parent.name : \"psexesvc.exe\"",
+              "language": "kql"
+            },
+            "filters": [],
+            "data_source": {
+              "type": "data_view_spec",
+              "index_pattern": "commandshield-integration-c8d6d288f582",
+              "time_field": "@timestamp"
+            },
+            "view_mode": "documents"
+          }
+        ]
+      },
+      "id": "51fdb9ba-73d6-499d-b28a-e980fd5e12fe",
+      "type": "discover_session"
+    },
+    {
+      "grid": {
+        "x": 0,
+        "y": 30,
+        "w": 24,
+        "h": 15
+      },
+      "config": {
+        "title": "Policy audit and block \u2014 CommandShield",
+        "description": "Actual source is pseudonymized; invented scenarios are labelled synthetic=true. Expand rows for source identities.",
+        "tabs": [
+          {
+            "sort": [
+              {
+                "name": "@timestamp",
+                "direction": "desc"
+              }
+            ],
+            "column_order": [
+              "@timestamp",
+              "host.name",
+              "event.code",
+              "winlog.record_id",
+              "process.name",
+              "process.parent.name",
+              "commandshield.synthetic"
+            ],
+            "rows_per_page": 10,
+            "header_row_height": 3,
+            "density": "compact",
+            "query": {
+              "expression": "commandshield.policy_outcome : (\"audited\" or \"blocked\")",
+              "language": "kql"
+            },
+            "filters": [],
+            "data_source": {
+              "type": "data_view_spec",
+              "index_pattern": "commandshield-integration-c8d6d288f582",
+              "time_field": "@timestamp"
+            },
+            "view_mode": "documents"
+          }
+        ]
+      },
+      "id": "9976d02c-1519-4048-b221-1f87b62375e3",
+      "type": "discover_session"
+    },
+    {
+      "grid": {
+        "x": 24,
+        "y": 30,
+        "w": 24,
+        "h": 15
+      },
+      "config": {
+        "title": "Events by host",
+        "type": "data_table",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM commandshield-integration-c8d6d288f582 | STATS events = COUNT(*) BY host.name | SORT events DESC | LIMIT 10"
+        },
+        "sampling": 1,
+        "ignore_global_filters": false,
+        "metrics": [
+          {
+            "column": "events",
+            "label": "Events"
+          }
+        ],
+        "rows": [
+          {
+            "column": "host.name"
+          }
+        ]
+      },
+      "id": "063e1da5-3565-403b-b9cd-ee75a293d6b5",
+      "type": "vis"
+    },
+    {
+      "grid": {
+        "x": 0,
+        "y": 45,
+        "w": 24,
+        "h": 15
+      },
+      "config": {
+        "title": "Policy outcomes",
+        "type": "data_table",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM commandshield-integration-c8d6d288f582 | STATS events = COUNT(*) BY commandshield.policy_outcome | SORT events DESC | LIMIT 10"
+        },
+        "sampling": 1,
+        "ignore_global_filters": false,
+        "metrics": [
+          {
+            "column": "events",
+            "label": "Events"
+          }
+        ],
+        "rows": [
+          {
+            "column": "commandshield.policy_outcome"
+          }
+        ]
+      },
+      "id": "b1ae6a75-3ac2-4c35-a478-a86234e6e1e2",
+      "type": "vis"
+    },
+    {
+      "grid": {
+        "x": 24,
+        "y": 45,
+        "w": 24,
+        "h": 15
+      },
+      "config": {
+        "title": "Synthetic versus source",
+        "type": "data_table",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM commandshield-integration-c8d6d288f582 | STATS events = COUNT(*) BY commandshield.synthetic | SORT events DESC | LIMIT 10"
+        },
+        "sampling": 1,
+        "ignore_global_filters": false,
+        "metrics": [
+          {
+            "column": "events",
+            "label": "Events"
+          }
+        ],
+        "rows": [
+          {
+            "column": "commandshield.synthetic"
+          }
+        ]
+      },
+      "id": "19f412de-2845-4025-a661-a8ca11c18128",
+      "type": "vis"
+    },
+    {
+      "grid": {
+        "x": 0,
+        "y": 60,
+        "w": 24,
+        "h": 15
+      },
+      "config": {
+        "title": "Detection alerts by severity",
+        "type": "data_table",
+        "data_source": {
+          "type": "esql",
+          "query": "FROM .alerts-security.alerts-cs-c8d6d288f582 | STATS events = COUNT(*) BY kibana.alert.severity | SORT events DESC | LIMIT 10"
+        },
+        "sampling": 1,
+        "ignore_global_filters": false,
+        "metrics": [
+          {
+            "column": "events",
+            "label": "Events"
+          }
+        ],
+        "rows": [
+          {
+            "column": "kibana.alert.severity"
+          }
+        ]
+      },
+      "id": "a31efeb4-65a1-4200-a0c0-3b581a6cce53",
+      "type": "vis"
+    }
+  ],
+  "pinned_panels": []
+}
