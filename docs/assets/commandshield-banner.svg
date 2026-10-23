@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-labelledby="title description">
+  <title id="title">CommandShield</title>
+  <desc id="description">Follow the event. Understand the execution. Windows telemetry, Elastic Basic and local controls. A geometric shield contains a terminal prompt.</desc>
+  <rect width="1280" height="320" rx="16" fill="#101c25"/>
+  <path d="M892 0v320M1020 0v320M1148 0v320M860 64h420M860 160h420M860 256h420" stroke="#20343e" stroke-width="1"/>
+  <path d="M0 305h1280" stroke="#62efbe" stroke-width="2"/>
+  <rect x="48" y="41" width="36" height="24" rx="4" fill="#62efbe"/>
+  <text x="66" y="58" fill="#101c25" text-anchor="middle" font-family="Consolas,monospace" font-size="14" font-weight="700">CS</text>
+  <text x="98" y="58" fill="#a9bdc7" font-family="Consolas,monospace" font-size="13" letter-spacing="2">WINDOWS SECURITY LAB</text>
+  <text x="46" y="142" fill="#f2f0e9" font-family="Segoe UI,Arial,sans-serif" font-size="70" font-weight="700" letter-spacing="-2">CommandShield</text>
+  <text x="49" y="188" fill="#d0dce0" font-family="Segoe UI,Arial,sans-serif" font-size="24">Follow the event. Understand the execution.</text>
+  <path d="M50 227h42" stroke="#62efbe" stroke-width="3"/>
+  <text x="49" y="266" fill="#a9bdc7" font-family="Consolas,monospace" font-size="13" letter-spacing="1">WINDOWS TELEMETRY</text>
+  <circle cx="246" cy="261" r="3" fill="#62efbe"/>
+  <text x="265" y="266" fill="#a9bdc7" font-family="Consolas,monospace" font-size="13" letter-spacing="1">ELASTIC BASIC</text>
+  <circle cx="425" cy="261" r="3" fill="#62efbe"/>
+  <text x="444" y="266" fill="#a9bdc7" font-family="Consolas,monospace" font-size="13" letter-spacing="1">LOCAL CONTROLS</text>
+  <path d="M848 111h79M816 160h111M848 209h79M1153 111h79M1153 209h79" fill="none" stroke="#3c646a" stroke-width="2"/>
+  <g fill="#62efbe">
+    <circle cx="848" cy="111" r="4"/><circle cx="816" cy="160" r="4"/><circle cx="848" cy="209" r="4"/>
+    <circle cx="1232" cy="111" r="4"/><circle cx="1232" cy="209" r="4"/>
+  </g>
+  <path d="M1040 44l111 40v76c0 54-49 91-111 117-62-26-111-63-111-117V84z" fill="#142e34" stroke="#62efbe" stroke-width="3"/>
+  <path d="M1040 60l96 35v65c0 44-40 77-96 102-56-25-96-58-96-102V95z" fill="none" stroke="#315452" stroke-width="1"/>
+  <path d="M990 128l30 28-30 28M1037 184h43" fill="none" stroke="#62efbe" stroke-width="7" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path d="M1088 96h14v14M978 216h14" fill="none" stroke="#f6c57c" stroke-width="3"/>
+</svg>
