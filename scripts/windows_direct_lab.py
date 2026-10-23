@@ -24,7 +24,6 @@ from scripts.collector import Spool,identity
 from scripts.elastic_client import Client,ApiError
 from scripts.init_local import secure_directory
 from scripts.integration_lab import mappings
-from scripts.windows_collector import run_once
 
 ROOT=Path(__file__).resolve().parents[1]
 VERSION='9.5.5'
@@ -114,22 +113,27 @@ def source_probe(context,source_path):
     channels=sorted({record['channel'] for record in records})
     state={'since':min(record['timestamp'] for record in records),'channels':{
         channel:min(int(record['record_id']) for record in records if record['channel']==channel)-1 for channel in channels}}
-    with_spool=Spool(Path(context['root'])/'live.sqlite')
-    try:
-        run_once(state,channels,with_spool,mapper(),client_for(context,True),context['index'])
-        client=client_for(context)
-        for event in expected:
-            if client.request('/'+context['index']+'/_doc/'+identity(event))['_source']!=event:
-                raise ValueError('Direct source/index fields differ')
-        maximum=max((dt.datetime.now(dt.timezone.utc)-dt.datetime.fromisoformat(event['@timestamp'])).total_seconds() for event in expected)
-        if maximum>120:raise ValueError('Direct source delivery exceeded the original 120-second window')
-        report(context,'direct_source_delivery',{'status':'PASS','records_matched':len(expected),'event_codes':sorted({e['event']['code'] for e in expected}),
-            'maximum_creation_to_verified_index_seconds':round(maximum,2),'native_exporter_and_live_collector':True,'tls_verification':True,
-            'transport':'Actual Windows event reader -> durable private spool -> same-VM TLS loopback Elasticsearch',
-            'matched_fields':['host.name','@timestamp','event.code','winlog.channel','winlog.record_id','process fields when supplied'],
-            'limitation':'Controlled local sample; not a remote-network latency SLA'})
-        (Path(context['root'])/'redacted/native-source-events.ndjson').write_text(''.join(json.dumps(mapper().normalize(record))+'\n' for record in records),encoding='utf-8')
-    finally:with_spool.close()
+    private_state=Path(context['root'])/'live-state'
+    secure_directory(private_state)
+    (private_state/'checkpoint.json').write_text(json.dumps(state),encoding='utf-8')
+    key_file=Path(context['root'])/'ingest-private.key'
+    key_file.write_text(context['ingest_key'],encoding='utf-8')
+    arguments=[sys.executable,str(ROOT/'scripts/windows_collector.py'),'--once','--private-state',str(private_state),
+        '--api-key-file',str(key_file),'--ca',context['ca'],'--index',context['index']]
+    for channel in channels:arguments.extend(['--channel',channel])
+    subprocess.run(arguments,capture_output=True,check=True,timeout=120)
+    client=client_for(context)
+    for event in expected:
+        if client.request('/'+context['index']+'/_doc/'+identity(event))['_source']!=event:
+            raise ValueError('Direct source/index fields differ')
+    maximum=max((dt.datetime.now(dt.timezone.utc)-dt.datetime.fromisoformat(event['@timestamp'])).total_seconds() for event in expected)
+    if maximum>120:raise ValueError('Direct source delivery exceeded the original 120-second window')
+    report(context,'direct_source_delivery',{'status':'PASS','records_matched':len(expected),'event_codes':sorted({e['event']['code'] for e in expected}),
+        'maximum_creation_to_verified_index_seconds':round(maximum,2),'native_exporter_and_live_collector':True,'collector_cli_once':True,'tls_verification':True,
+        'transport':'Actual Windows event reader -> durable private spool -> same-VM TLS loopback Elasticsearch',
+        'matched_fields':['host.name','@timestamp','event.code','winlog.channel','winlog.record_id','process fields when supplied'],
+        'limitation':'Controlled local sample; not a remote-network latency SLA'})
+    (Path(context['root'])/'redacted/native-source-events.ndjson').write_text(''.join(json.dumps(mapper().normalize(record))+'\n' for record in records),encoding='utf-8')
 
 
 def recover(context,source_path):
