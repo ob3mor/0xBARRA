@@ -34,6 +34,11 @@ def main():
     passed('T13',policy_checks.get('Exact policy rollback')=='PASS' and policy_checks.get('Scoped AppLocker enforcement')=='PASS','Saved local policy state restored and test executable allowed after a verified block')
     passed('T15',checks.get('rbac',{}).get('status')=='PASS','Dedicated identity positive/negative API operations under exact space/index privileges')
     passed('T16',checks.get('snapshot_restore',{}).get('status')=='PASS' and checks.get('restart_persistence',{}).get('status')=='PASS','Actual snapshot restored into independent index and data/dashboard survived service restart')
+    # An attempted failed operation must not disappear into NOT RUN just because
+    # its complete acceptance condition could not be satisfied.
+    for case,names in [('T15',('rbac',)),('T16',('snapshot_restore','restart_persistence'))]:
+        failures=[name for name in names if checks.get(name,{}).get('status')=='FAIL']
+        if failures:cases[case]={'execution_status':'FAIL','reason':'Actual operational check failed: '+', '.join(failures),'review_status':'AWAITING INDEPENDENT REVIEW'}
     cases['T04']['reason']='Supplemental batch source delivery is verified when present, but the original 120-second live-delivery window/direct endpoint link is not established'
     cases['T14']['reason']='Durable collector replay/outage may be verified; concurrent local prevention during that same outage is not yet jointly demonstrated'
     native=None

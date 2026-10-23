@@ -6,7 +6,7 @@ The exact private repository is ob3mor/Threate-WIN-Hunter. Local authenticated G
 
 | Check | Result and evidence |
 |---|---|
-| Current local implementation checks | 49 Python tests ran successfully, including one documented Windows symlink skip; sample validator, repository validator and diff whitespace check passed |
+| Current local implementation checks | 50 Python tests ran successfully, including one documented Windows symlink skip; sample validator, repository validator and diff whitespace check passed |
 | Merged foundation | PR #1, then [PR #2](https://github.com/ob3mor/Threate-WIN-Hunter/pull/2), squash 4ea6c179095bb29731a7b839c1673937e9e4277d; owner-requested acceptance, no independent peer review claimed |
 | Basic Docker/TLS/auth/EQL/restart | [39863088030](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39863088030); actual synthetic EQL search, distinct from scheduled rule alerts |
 | Merged-main static CI | [39864527998](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39864527998) |

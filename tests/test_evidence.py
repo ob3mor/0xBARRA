@@ -4,6 +4,8 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+import subprocess
+import sys
 
 from scripts.validate_evidence import validate_records
 from scripts.validate_samples import load_samples
@@ -12,6 +14,21 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class EvidenceContractTests(unittest.TestCase):
+    def test_execution_report_keeps_attempted_failures_distinct_from_unavailable_cases(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory);source=root/'source';output=root/'output'
+            source.mkdir();output.mkdir()
+            (output/'integration-summary.json').write_text(json.dumps({'checks':{
+                'rbac':{'status':'FAIL','error_type':'ApiError'},
+                'snapshot_restore':{'status':'PASS'},
+                'restart_persistence':{'status':'FAIL','error_type':'CalledProcessError'}}}))
+            subprocess.run([sys.executable,str(ROOT/'scripts/summarize_lab.py'),'--source',str(source),'--integration',str(output)],check=True,capture_output=True)
+            cases=json.loads((output/'execution-matrix.json').read_text())['cases']
+            self.assertEqual(cases['T15']['execution_status'],'FAIL')
+            self.assertEqual(cases['T16']['execution_status'],'FAIL')
+            self.assertEqual(cases['T11']['execution_status'],'NOT RUN')
+            self.assertNotIn('reviewer',cases['T15'])
+
     def setUp(self):
         self.cases = json.loads((ROOT / "tests/cases.json").read_text())
         self.records = json.loads((ROOT / "tests/evidence/index.json").read_text())

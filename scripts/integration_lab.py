@@ -159,7 +159,7 @@ def scheduled_rules(client, index, space, output):
         client.prefix = ''
 
 
-def provision_roles(client, index, space, dashboard_id):
+def provision_roles(client, index, space, dashboard_id, users=None, roles=None):
     client.prefix = ''
     features = client.request('/api/features', kibana=True)
     if isinstance(features, dict):
@@ -173,7 +173,11 @@ def provision_roles(client, index, space, dashboard_id):
         # reviewed mapping for this installed release explicit instead of guessed.
         reported = sorted(available) or ['(empty feature catalogue returned)']
         raise ValueError('Installed release feature IDs need an explicit reviewed mapping; available: '+', '.join(reported[:80]))
-    results, users, roles = [], [], []
+    # Retain created identities even when a later authorization check fails,
+    # so the caller's finally block can clean up a partial provisioning run.
+    results=[]
+    users=[] if users is None else users
+    roles=[] if roles is None else roles
     for persona, edit in (('investigator',False),('reviewer',False),('detection-editor',True)):
         name = space+'-'+persona
         feature = {discover:['read'], dashboard:['read'], security:['all' if edit else 'read']}
@@ -264,7 +268,13 @@ def snapshot_restore(client,index,repo):
             time.sleep(3)
     total=client.request('/'+index+'/_count')['count']
     if restored_count!=total:raise ValueError('Restored document count differs from source')
+    if total>100:raise ValueError('Controlled restore comparison exceeds its document bound')
+    def documents(target):
+        hits=client.request('/'+target+'/_search','POST',{'size':100,'query':{'match_all':{}}})['hits']['hits']
+        return {hit['_id']:hit['_source'] for hit in hits}
+    if documents(index)!=documents(restored):raise ValueError('Restored source identities or content differ')
     return {'status':'PASS','original_count':total,'restored_count':restored_count,
+        'source_identity_and_content_matched':True,
         'limitation':'Independent index restore on the same disposable host; not an off-host disaster-recovery backup'}
 
 
@@ -368,12 +378,21 @@ def main():
         phase = 'RBAC'
         def roles_check():
             nonlocal users,roles
-            role_result,users,roles=provision_roles(client,index,space,dashboard['dashboard_id'])
+            role_result,users,roles=provision_roles(client,index,space,dashboard['dashboard_id'],users,roles)
             return {'status':'PASS','personas':role_result,'scope':'unique test space/index only'}
         if dashboard:execute('rbac',roles_check)
         else:report['checks']['rbac']={'status':'NOT RUN','reason':'Dashboard prerequisite failed'}
         phase='snapshot and restore'
-        execute('snapshot_restore',lambda:snapshot_restore(client,index,repo))
+        snapshot=execute('snapshot_restore',lambda:snapshot_restore(client,index,repo))
+        if snapshot is None:
+            # Cancel only this harness's unique failed restore target. Leaving
+            # its unassigned primary behind poisons global health and confounds
+            # the otherwise independent populated-stack restart check.
+            report['checks']['snapshot_restore']['diagnostics']=restore_diagnostics(client,index+'-restore')
+            try:client.request('/'+index+'-restore','DELETE')
+            except ApiError as error:
+                if error.status!=404:raise
+            report['checks']['snapshot_restore']['failed_target_cleanup']=True
         total=client.request('/'+index+'/_count')['count']
         phase = 'retention and measured performance'
         policy=space+'-retention'
@@ -400,11 +419,14 @@ def main():
         if dashboard:client.request('/api/dashboards/'+dashboard['dashboard_id'],kibana=True)
         client.prefix=''
         report['checks']['restart_persistence']={'status':'PASS','documents_retained':total,'dashboard_retained':bool(dashboard),'basic_retained':True}
+        phase='independent check acceptance'
         if failed_stages:
             report['failed_checks']=failed_stages
             raise ValueError('One or more independent operational checks failed; inspect per-check statuses')
         report['status']='PASS'
     except Exception as error:
+        if phase=='restart persistence with actual indexed data':
+            report['checks']['restart_persistence']={'status':'FAIL','error_type':type(error).__name__,'http_status':getattr(error,'status',None)}
         report['status']='FAIL'
         report['failed_phase']=phase
         report['error_type']=type(error).__name__
