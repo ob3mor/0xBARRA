@@ -213,6 +213,10 @@ def provision_roles(client, index, space, dashboard_id, users=None, roles=None):
 def restore_diagnostics(client,index):
     """Retain allocation decisions and counters, never endpoint data or paths."""
     result={}
+    try:
+        nodes=client.request('/_nodes/stats/fs')['nodes']
+        result['disk']=[{k:node.get('fs',{}).get('total',{}).get(k) for k in ('total_in_bytes','available_in_bytes','free_in_bytes')} for node in nodes.values()]
+    except Exception as error:result['disk']={'error_type':type(error).__name__}
     for key,path in [('health','/_cluster/health/'+index),('allocation','/_cluster/allocation/explain'),('recovery','/'+index+'/_recovery')]:
         try:
             value=client.request(path,'POST',{'index':index,'shard':0,'primary':True}) if key=='allocation' else client.request(path)
@@ -436,12 +440,15 @@ def main():
     finally:
         if spool:spool.close()
         client.prefix=''
+        cleanup_failures=[]
         for user in users:
             try:client.request('/_security/user/'+user,'DELETE')
-            except ApiError:pass
+            except (ApiError,urllib.error.URLError,OSError) as error:cleanup_failures.append({'entity':'user','error_type':type(error).__name__})
         for role in roles:
             try:client.request('/api/security/role/'+role,'DELETE',kibana=True)
-            except ApiError:pass
+            except (ApiError,urllib.error.URLError,OSError) as error:cleanup_failures.append({'entity':'role','error_type':type(error).__name__})
+        report['cleanup']={'status':'PARTIAL' if cleanup_failures else 'PASS','failures':cleanup_failures,
+            'scope':'Temporary identities only; disposable stack is destroyed by workflow finalizer'}
         (args.output/'integration-summary.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
     print('PASS: real redacted source delivery/replay, scheduled synthetic alerts, RBAC, dashboard export/import and snapshot restore.')
 

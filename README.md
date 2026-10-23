@@ -4,7 +4,7 @@
 
 Collect Windows telemetry, investigate PowerShell, CMD, WMI and service execution, and validate scoped AppLocker controls. Local policies operate independently of Elastic availability.
 
-[Getting started](#getting-started) · [Architecture](docs/ARCHITECTURE.md) · [Project status](docs/project-status.md) · [Task board](https://trello.com/b/DoZMxplJ/commandshield-elastic-security-threat-hunting-windows-hardening)
+[Getting started](#getting-started) · [Architecture](docs/ARCHITECTURE.md) · [Documentation](#documentation)
 
 ## What it does
 
@@ -54,16 +54,6 @@ Use Compose `stop` to retain data. **`down -v` deletes lab volumes.** Follow [ba
 
 Use a **disposable isolated Windows lab** with recovery access. Follow the [logging guide](windows/logging/README.md), [policy guide](windows/policies/README.md) and [collector onboarding](docs/endpoint-onboarding.md). The guarded policy experiments must not run on a primary workstation.
 
-## Repository and ownership
-
-| Owner | Area | Paths |
-|---|---|---|
-| Omar | Architecture, infrastructure, integration and CI | `docs/`, `infra/`, `dashboards/`, `.github/` |
-| Hager | GPO, AppLocker and Defender ASR | `windows/policies/` |
-| Rawda | Telemetry, Sysmon and inspection | `windows/logging/`, `windows/inspection/`, `logging/sysmon/` |
-| Arwa | Hunting, mappings and detection | `detection/`, `logging/elastic/` |
-| Mariam | Tests, evidence and playbooks | `tests/`, `docs/playbooks/` |
-
 ## Validation status
 
 Local validation currently passes **50 tests**, with one documented Windows symlink skip. Hosted runs have verified actual Windows collection, scoped AppLocker prevention during an Elastic outage, exact rollback, four scheduled rules using synthetic inputs, and native dashboard export/import.
@@ -74,6 +64,6 @@ Operational checks and independent acceptance remain tracked in the [verificatio
 
 [Scope](docs/scope.md) · [Detections](detection/rules/README.md) · [Dashboard](dashboards/README.md) · [Playbooks](docs/playbooks/README.md) · [QA matrix](tests/test-matrix.md) · [RBAC](docs/rbac-matrix.md) · [Rollback](docs/rollback.md) · [Demo](docs/demo.md)
 
-Contribute through the [task dependencies](docs/TASKS.md) and [PR workflow](docs/WORKFLOW.md). Keep Trello tasks in English and require peer review before marking new work complete. See [SECURITY.md](SECURITY.md) for reporting issues.
+See the [contributor guide](docs/WORKFLOW.md) for development and [SECURITY.md](SECURITY.md) for reporting issues.
 
 [Azure](infra/azure/README.md) is a brief optional demonstration, gated by explicit scope and cost approval.

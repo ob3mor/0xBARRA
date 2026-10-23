@@ -52,6 +52,12 @@ jobs:
       - name: Start isolated authenticated Basic stack
         id: stack
         run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = Linux
+          # This job uses Python and containers, not the preinstalled Android
+          # or Haskell SDKs. Reclaim only these fixed disposable-runner paths.
+          sudo rm -rf -- /usr/local/lib/android /opt/ghc
+          python -c "import shutil; s=shutil.disk_usage('/var/lib/docker'); print({'docker_disk_total_bytes':s.total,'docker_disk_free_bytes':s.free}); assert s.free >= max(20*1024**3, s.total*0.20+6*1024**3), 'Insufficient disk headroom before pulling lab images'"
           sudo sysctl -w vm.max_map_count=1048576
           python scripts/init_local.py
           docker compose --env-file infra/local/.env -f infra/local/compose.yaml up -d --wait --wait-timeout 600
