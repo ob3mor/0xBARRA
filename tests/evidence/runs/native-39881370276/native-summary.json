@@ -1,0 +1,51 @@
+{
+  "version": "9.5.5",
+  "commit": "3e87b7d9158195349211907a929c35b1c0619852",
+  "tested_at": "2026-10-23T01:01:33.558533+00:00",
+  "run_url": "https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39881370276",
+  "checks": {
+    "native_node": {
+      "status": "PASS",
+      "version": "9.5.5",
+      "license": "basic",
+      "loopback_only": true,
+      "official_sha512_verified": true,
+      "tls_verified": true
+    },
+    "direct_source_delivery": {
+      "status": "PASS",
+      "records_matched": 8,
+      "event_codes": [
+        "1",
+        "4104",
+        "4688"
+      ],
+      "maximum_creation_to_verified_index_seconds": 110.94,
+      "native_exporter_and_live_collector": true,
+      "collector_cli_once": true,
+      "tls_verification": true,
+      "transport": "Actual Windows event reader -> durable private spool -> same-VM TLS loopback Elasticsearch",
+      "matched_fields": [
+        "host.name",
+        "@timestamp",
+        "event.code",
+        "winlog.channel",
+        "winlog.record_id",
+        "process fields when supplied"
+      ],
+      "limitation": "Controlled local sample; not a remote-network latency SLA"
+    },
+    "outage_and_local_prevention": {
+      "status": "PASS",
+      "queued_policy_records": 1,
+      "actual_8004_while_server_stopped": true,
+      "replayed_duplicates": 0,
+      "source_index_content_matched": true,
+      "scope": "Same Windows VM; AppLocker narrow test remains independent of stopped native Elasticsearch"
+    }
+  },
+  "limitations": [
+    "Windows-native ephemeral node; not the Linux Compose deployment",
+    "No Windows VM snapshot recovery or independent reviewer claimed"
+  ]
+}

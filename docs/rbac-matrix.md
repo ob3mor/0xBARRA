@@ -1,16 +1,21 @@
-# Elastic roles and private access
+# Elastic roles and private access — Omar, CS-23
 
-Status: design ready; no live identities, API keys or role assignments are claimed.
+The runtime implementation is `scripts/integration_lab.py:provision_roles`. Actual execution status is recorded per persona in integration-summary.json; a proposed matrix alone is not proof of provisioned access. Test identities are temporary and removed during cleanup, not persistent teammate accounts.
 
-| Persona | Intended access | Must not receive |
-|---|---|---|
-| Omar administrator | Local setup, user/role and lab lifecycle administration | Shared long-lived superuser credentials for everyone |
-| Arwa detection editor | Required Security rule editing and read access to reviewed telemetry | Unrelated index writes, user administration |
-| Rawda investigator | Discover and relevant telemetry inspection | Security administration |
-| Hager/Mariam reviewer | Read-only investigation/evidence access | Rule edits or account administration |
-| Collector ingest identity | Minimal writes to approved event indices/data streams | Interactive Kibana or user management |
-| Collector setup identity | Required pipeline/template setup only during controlled setup | Permanent broad runtime use |
+| Persona | Granted scope | Positive check | Forbidden checks |
+|---|---|---|---|
+| Setup administrator | Isolated lab lifecycle | Setup, role/index creation | Kept separate from runtime identities |
+| Detection editor | Exact test space, read/view_index_metadata on exact telemetry and alert index; installed Security feature editing | Source count, dashboard read, disabled-rule create/delete | Telemetry writes, user administration |
+| Investigator | Same exact read-only indices/space | Source count, dashboard read | Telemetry writes, user administration, dashboard/rule creation |
+| QA reviewer | Same read-only scope | Source count, dashboard read | Same denied operations as investigator |
+| Collector | create_doc on one precreated exact index; no cluster privilege | Source delivery/replay | No setup or interactive Kibana privilege granted |
 
-Verify exact Kibana feature/index privileges for the installed release and Basic license. Use individual identities and a dedicated Kibana space where appropriate. Detection rule execution privileges may differ from UI editing; test both. Record positive and forbidden-operation checks per identity. Do not paste created credentials into evidence.
+The installed Basic release's actual feature IDs are discovered through /api/features (Discover, Dashboard and Security). Roles are created through the supported Kibana role API so space privileges are translated correctly. No wildcard indices/spaces or superuser runtime identities are used. API-key permission is limited to manage_own_api_key for the detection editor, not all-user administration. Scheduled rule behavior and UI editing are tested separately.
 
-All administration is loopback/private-tunnel only. Keep data retention based on observed volume, disk limits and snapshot requirements. A proposed role matrix is not proof that users or enforcement exist.
+For 9.5.5, the observed catalogue exposes `discover_v2`, `dashboard_v2` and `securitySolutionRulesV4`. The rules feature explicitly separates read and all API/alerting privileges in [the release's feature definition](https://github.com/elastic/kibana/blob/v9.5.5/x-pack/solutions/security/packages/features/src/rules/v4_features/kibana_features.ts). Unknown catalogues fail closed; feature registration alone does not prove the dedicated identity tests passed.
+
+Elasticsearch/Kibana listen only on loopback with authenticated HTTPS. Separate endpoints use an independently authorized private SSH tunnel and trusted public CA. No public listener, trial activation or Azure resource is configured.
+
+Retention verification applies a seven-day ILM policy only to the unique integration index and reads back the actual managed state. Seven days of elapsed deletion is not simulated. The SQLite collector bounds logical payloads to 64 MiB, one event to 1 MiB and the queue to 10,000 records. Database/WAL overhead needs additional disk space. Delivered receipts are pruned; deduplication remains in Elasticsearch stable document IDs. Source logs may rotate during prolonged outages; monitor errors/capacity.
+
+See [backup/recovery](backup-recovery.md) for same-host snapshot limits. Credentials are generated privately, never included in evidence exports, and destroyed with the disposable runner.

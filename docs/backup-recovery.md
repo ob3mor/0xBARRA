@@ -1,9 +1,11 @@
-# Backup and recovery
+# Backup and recovery — Omar, CS-05/23
 
-Status: operator runbook; snapshot restore is NOT VALIDATED in the foundation.
+`scripts/integration_lab.py` exercises actual Elasticsearch fs snapshots on the pinned Basic stack. A named snapshots volume is mounted only into the setup container and Elasticsearch; path.repo names that exact mount. The setup container grants the official Elasticsearch user group access without exposing a host directory.
 
-1. Keep index backups through Elasticsearch's snapshot API with a dedicated registered repository and minimum required privileges. Choose a local repository path and capacity in a reviewed change. Do not copy an active Elasticsearch data directory and call it a consistent backup.
-2. Export Kibana saved objects (dashboard, data view and rules where supported) from the actual installed release. Preserve required references and document import ordering. Never fabricate saved-object IDs.
-3. Preserve stable Kibana encryption keys, Elasticsearch credentials and certificate trust in an encrypted operator-controlled backup separate from Git. Private CA/leaf keys remain sensitive. Record fingerprint and integrity checks, not key contents.
-4. Restore onto a separate disposable local environment. Verify version compatibility, certificate identity, authenticated access, index counts, known sample queries and Kibana object usability.
-5. Record commands and actual failures. Only label backup/recovery verified after a successful independent restore. Deleting Docker volumes destroys unbacked lab data and certificate trust.
+The harness registers a unique repository, snapshots only its unique test index without global state, waits for SUCCESS, restores into a different named index and compares counts. It exports actual Kibana objects with deep references and imports them into a separate space. A populated-stack restart separately checks indexed counts, Basic license and dashboard availability. Read snapshot_restore, dashboard and restart_persistence in that invocation's integration-summary.json; only PASS is validation.
+
+This demonstrates an independent index restore on the same transient host. It does not prove an off-host backup, whole-cluster recovery, user/role restore or Windows VM snapshot recovery. A snapshots volume can be lost with the host. Do not call a copied active data directory a consistent backup.
+
+For a persistent lab, choose an authorized off-host repository, test compatibility on a separate disposable environment and retain encrypted operator backups of stable Kibana encryption keys, credentials and certificate trust. Keep secret contents outside Git/Trello and record integrity fingerprints instead. Index counts alone do not prove every application object is usable; inspect searches, alerts and dashboard panels after restore.
+
+To preserve local data, use Compose stop or down without -v. Deleting volumes destroys unbacked data/trust. CI down -v is limited to its own disposable stack; do not copy that teardown command into a persistent recovery procedure. Windows policy restoration is a separate [rollback](rollback.md).

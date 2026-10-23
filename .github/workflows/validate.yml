@@ -35,6 +35,15 @@ jobs:
       - run: python scripts/validate_evidence.py
       - run: python scripts/validate_repository.py
       - run: git diff --check
+      - name: Parse Windows lab scripts without executing policies
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Get-ChildItem windows -Recurse -Include *.ps1,*.psm1 | ForEach-Object {
+            $tokens = $null; $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count) { throw "PowerShell syntax failed: $($_.Name)" }
+          }
       - name: Prepare ignored local secrets
         run: python scripts/init_local.py
       - name: Validate Compose and shell syntax

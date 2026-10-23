@@ -13,6 +13,11 @@ CHANNELS = {
     "1121": ("Microsoft-Windows-Windows Defender/Operational",),
     "1122": ("Microsoft-Windows-Windows Defender/Operational",),
     "7045": ("System",),
+    "4697": ("Security",),
+    "8003": ("Microsoft-Windows-AppLocker/EXE and DLL",),
+    "8004": ("Microsoft-Windows-AppLocker/EXE and DLL",),
+    "8006": ("Microsoft-Windows-AppLocker/MSI and Script",),
+    "8007": ("Microsoft-Windows-AppLocker/MSI and Script",),
 }
 MISSING = object()
 
@@ -72,9 +77,13 @@ def check_event(event):
         message = field(event, "message")
         if not any(isinstance(item, str) and item.strip() for item in (script, message)):
             errors.append("script_content:missing_script_block_text_or_message")
-    if code == "7045":
+    if code in ("7045", "4697"):
         for name in ("service.name", "service.executable"):
             string(name)
+    if code in ("8003", "8004", "8006", "8007"):
+        expected = "audited" if code in ("8003", "8006") else "blocked"
+        if field(event, "commandshield.policy_outcome") != expected:
+            errors.append("commandshield.policy_outcome:applocker_semantics_mismatch")
     marker = field(event, "commandshield.synthetic")
     if marker is not MISSING and type(marker) is not bool:
         errors.append("commandshield.synthetic:expected_boolean")

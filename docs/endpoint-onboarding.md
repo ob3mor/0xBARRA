@@ -1,14 +1,33 @@
-# Windows endpoint onboarding
+# Windows collection and private transport — Omar/Rawda, CS-12/13
 
-Status: integration runbook and fallback configuration; actual Windows ingestion is NOT RUN until CS-03/08/09/10 provide a lab and source evidence. No agent is installed by repository scripts.
+Two explicit paths are supplied. [Native Windows run 39881370276](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39881370276) executed the actual collector CLI/private checkpoints against a same-VM native Elasticsearch Basic node over verified loopback TLS: eight source records matched within 110.94 seconds, with outage replay and simultaneous local prevention verified. The separate-endpoint private tunnel path remains untested. Linux CI separately validates redacted artifact/batch ingestion into Compose.
 
-1. Record Windows edition/build, clock synchronization, snapshot, standard test identity and recovery administrator. Enable and validate each source channel independently. Do not infer policy effectiveness from registry values alone.
-2. Choose a compatible Elastic Agent configuration from the installed System/Windows integration assets. For the low-resource foundation, Fleet Server is not deployed. A standalone Elastic Agent configuration must be exported from compatible integration assets, checked for local secrets, then tested. Do not invent an agent policy or claim Fleet enrollment exists.
-3. If standalone Agent integration assets are not ready, use the explicit Winlogbeat fallback in logging/elastic/winlogbeat.yml.example. Pin a compatible collector release, download from Elastic, verify authenticity, install the supported ingest pipelines/templates with a separate setup identity, and record the exact commands and release. Test the protected local configuration with `winlogbeat.exe test config -c winlogbeat.yml -e`, then run `winlogbeat.exe setup -e` using the setup identity before switching to the ingest identity. Verify the shipped pipeline routing configuration and actual ECS mappings. Do not use an ingest-only identity for setup. See the [official Winlogbeat quick start](https://www.elastic.co/docs/reference/beats/winlogbeat/winlogbeat-installation-configuration).
-4. Keep the default loopback-only listener. From a separate VM, establish an existing authorized private tunnel: `ssh -N -L 127.0.0.1:9200:127.0.0.1:9200 lab-user@container-host`. Verify the server host key independently; no SSH service, firewall rule or credential is created by this repository. Protect tunnel credentials. The collector URL remains https://localhost:9200 so the lab certificate SAN matches.
-5. Copy only the public CA to a protected endpoint location and configure verification. Use a dedicated API key or native ingest user whose privileges cover only the reviewed target indices and required ingest actions. Keep setup/admin credentials separate and never place API keys in Git or Trello. Protect any locally substituted collector configuration.
-6. Enable Security 4688, Windows PowerShell 4104, Sysmon Operational, Defender Operational and applicable AppLocker channels. Add PowerShell 7's provider separately when present. Check each channel exists on this OS and collector errors are visible.
-7. Generate harmless marker operations. Match original event record, timestamp, host, provider/event ID and actual ECS process fields in Discover. Record missing fields rather than fabricating them. CS-13 owns pipeline/integration normalization; CS-16 owns data quality acceptance.
-8. Stop the private tunnel or collector path, then reconnect. Measure buffering/loss and confirm local prevention still works. Preserve evidence privately and commit redacted summaries only.
+## Reproducible CI path
 
-Acceptance requires real 4688, 4104 and Sysmon 1 delivery, channel mapping, least-privilege access tests, verified TLS and outage behavior. Unit fixtures do not satisfy any of those runtime claims.
+Windows generates benign actual 4688/4104/Sysmon 1 and applicable policy events. An allowlist mapper pseudonymizes identities and replaces scripts/commands. Only redacted artifacts move to Linux. A durable SQLite collector sends source identities over verified loopback TLS using an API key limited to create_doc on one exact index.
+
+The integration test stops Elasticsearch, verifies pending records, restarts it, compares source/indexed content, then replays after simulated acknowledgement loss. Stable _create IDs prevent duplicates. This batch artifact transport does not prove a continuously connected Windows agent, a 120-second delivery SLA, or concurrent local prevention during the same outage.
+
+## Private live collector
+
+Use Python 3.12 and `scripts/windows_collector.py` after enabling source logging separately. It invokes the read-only exporter, maps actual fields, advances channel checkpoints only after durable enqueue and retries delivery. It does not execute collected command/script text or install a service/Fleet policy.
+
+1. Start the pinned Basic stack using [installation](../README.md). Keep listeners on loopback. For a separate Windows VM use an existing authorized SSH tunnel: `ssh -N -L 127.0.0.1:9200:127.0.0.1:9200 lab-user@container-host`. Verify the server host key independently; this repo does not provision SSH or open a firewall.
+2. Copy only the public ca.crt to a protected endpoint path. The client connects to https://localhost:9200 and verifies CA plus hostname. Do not copy private keys or disable TLS checks.
+3. As setup administrator, create an exact commandshield-... index using the reviewed keyword/date mappings in `scripts/integration_lab.py:mappings`. The runtime identity has no setup/template privilege.
+4. Create an encoded API key with empty cluster privileges and create_doc on that exact index only. Save its encoded value in a private file, never in command arguments, Git, Trello or transcripts.
+5. Run from repository root, substituting paths and the exact index:
+
+```powershell
+python scripts/windows_collector.py --private-state C:\private\commandshield-state --index commandshield-windows-lab --api-key-file C:\private\ingest.key --ca C:\private\ca.crt
+```
+
+Use `--help` for current channel/polling options. The state directory is ACL-protected to the current user/SYSTEM and contains private names, commands, scripts and SQLite data. Do not upload it as redacted evidence. Appropriate event-reader privileges are required. Missing/disabled required channels and log resets are explicit errors needing operator action. Stopping the process stops collection; reverting source logging is a separate action.
+
+The bounded spool fails instead of silently dropping data. Monitor queue errors and disk usage. Source event logs can rotate during a long outage, so no unlimited no-loss guarantee is made. Do not delete checkpoints/spool to conceal a gap. Endpoint-state retention and Elasticsearch retention are separate responsibilities.
+
+## Alternatives and acceptance
+
+`logging/elastic/winlogbeat.yml.example` remains an untested Winlogbeat fallback template. Pin and authenticate a compatible official release, validate configuration and install templates/pipelines with a separate setup identity before ingest-only use. Fleet/Elastic Agent assets are not installed by the custom collector. See [Winlogbeat installation](https://www.elastic.co/docs/reference/beats/winlogbeat/winlogbeat-installation-configuration).
+
+Match original host, UTC timestamp, provider/channel, code and record ID to indexed data; inspect actual process fields. Test direct latency, log rotation, outage/replay and permissions on the intended endpoint. Synthetic rule fixtures cannot satisfy source-delivery acceptance.

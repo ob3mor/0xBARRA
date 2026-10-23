@@ -5,6 +5,10 @@ set -euo pipefail
 mkdir -p /runtime-secrets
 chown root:0 /runtime-secrets
 chmod 750 /runtime-secrets
+# Isolated lab snapshot repository. Separate named volume; not an off-host backup.
+mkdir -p /snapshots
+chown root:0 /snapshots
+chmod 770 /snapshots
 for name in elastic_password kibana_password security_key saved_objects_key reporting_key; do
   cp "/run/secrets/$name" "/runtime-secrets/$name"
   chown root:0 "/runtime-secrets/$name"

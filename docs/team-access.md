@@ -1,22 +1,17 @@
-# Team access audit
+# Team access audit — 2026-10-23
 
-Observed through the authenticated project tools during foundation setup:
+The exact private repository was read through authenticated GitHub CLI as ob3mor. Current collaborator roles:
 
-| Service | Account/member | Observed role or state |
-|---|---|---|
-| Trello | Omar Barakat | admin |
-| Trello | Rawda almostafa | admin |
-| Trello | Hager Mohamed | admin |
-| Trello | arwakhamis41 | admin |
-| Trello | mariam mohammed | admin |
-| GitHub | ob3mor | admin |
-| GitHub | mariammo-14 | write |
-| GitHub | Rawdaahmed611 | write |
-| GitHub | arwagalal416-droid | write |
-| GitHub | one existing pending invitation | write; invitee login absent in API response |
+| GitHub account | Observed role |
+|---|---|
+| ob3mor | admin |
+| mariammo-14 | write |
+| Rawdaahmed611 | write |
+| arwagalal416-droid | write |
+| scihagermohamed094-create | write |
 
-These are observed states, not invitations sent by this execution. The pending invitation cannot be mapped to a teammate from its missing login alone. Do not assume Hager's access or identity. All Trello teammates currently have admin rather than ordinary member roles; no role was changed during this audit.
+No invitation is currently pending. These are observed existing roles, not invitations sent by this implementation. A username/role does not prove a teammate's successful clone/pull on their own machine.
 
-Each teammate still needs to demonstrate their own clone/pull and feature-branch push/PR. The owner account's access cannot prove theirs. CS-00 remains incomplete until all four confirmations and any role decisions are reviewed.
+Arwa's [PR #3](https://github.com/ob3mor/Threate-WIN-Hunter/pull/3) proves a contributor branch/PR publication path and is being reconciled with the canonical hunting contract. Other teammates' own clone/push confirmations are unavailable. CS-00 remains incomplete for those confirmations; owner CLI access cannot stand in for them.
 
-The GitHub connector authenticated as ob3mor but returned 404 for the exact private repository. The local authenticated GitHub CLI, also ob3mor, successfully read the same repository and reported admin/push access. This is a connector access discrepancy, not evidence the repository is absent. No alternate repository was written.
+Trello lists Omar, Rawda, Hager, Arwa and Mariam as board administrators. No board role was changed. Task ownership remains the original split. The GitHub connector's 404 is a connector discrepancy; authenticated CLI access to the exact repository works and no alternate repository is used.
