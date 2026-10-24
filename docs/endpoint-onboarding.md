@@ -1,6 +1,6 @@
 # Windows collection and private transport — Omar/Rawda, CS-12/13
 
-Two explicit paths are supplied. [Native Windows run 39881370276](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39881370276) executed the actual collector CLI/private checkpoints against a same-VM native Elasticsearch Basic node over verified loopback TLS: eight source records matched within 110.94 seconds, with outage replay and simultaneous local prevention verified. The separate-endpoint private tunnel path remains untested. Linux CI separately validates redacted artifact/batch ingestion into Compose.
+Two explicit paths are supplied. [Native Windows run 39982987945](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39982987945) executed the actual collector CLI/private checkpoints against a same-VM native Elasticsearch Basic node over verified loopback TLS: eight source marker records matched within 32.11 seconds, with outage replay and simultaneous local prevention verified. The separate-endpoint private tunnel path remains untested. Linux CI separately validates redacted artifact/batch ingestion into Compose.
 
 ## Reproducible CI path
 

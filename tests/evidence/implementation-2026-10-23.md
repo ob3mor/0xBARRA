@@ -1,5 +1,7 @@
 # Implementation verification — 2026-10-23
 
+**Historical foundation snapshot.** This records PR #2 before live integration was completed. For the current delivery, use [verification](../../docs/verification.md) and the [evidence index](README.md); the earlier NOT RUN and review statements below describe that earlier implementation only.
+
 Repository verified: `https://github.com/ob3mor/Threate-WIN-Hunter.git`. Baseline `228014e` was cloned into a previously empty working directory; `git pull --ff-only` reported up to date. Work is on `feature/cs-06-07-11-24-deliverables`. Tests below ran on Windows with Python 3.12 in an isolated `.venv` using pinned requirements-dev.txt. No policy was changed and no Windows VM was provisioned.
 
 | Command / observation | Actual result |

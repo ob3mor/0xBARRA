@@ -127,7 +127,7 @@ class EvidenceContractTests(unittest.TestCase):
 
     def test_matrix_ids_and_case_dependencies_are_known(self):
         matrix = (ROOT / "tests/test-matrix.md").read_text()
-        task_ids = {task["id"] for task in json.loads((ROOT / "docs/tasks.json").read_text())}
+        task_ids = {task["id"] for task in json.loads((ROOT / ".github/project/tasks.json").read_text())}
         for case in self.cases:
             self.assertIn(f"| {case['id']} |", matrix)
             self.assertTrue(set(case["dependencies"]).issubset(task_ids))

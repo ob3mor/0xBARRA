@@ -1,19 +1,28 @@
-# Controlled performance observations — Mariam, CS-27
+# Controlled performance observations
 
-The source run [39868655195](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39868655195) observed a 29.6-second benign marker sample on Windows Server 2022, with 8 source records (4688/4104/Sysmon 1 including PowerShell Core), nine total Sysmon process events, CPU 1%, total RAM 8,584,425,472 and free RAM 6,220,783,616 bytes. These are short point/window observations, not a baseline distribution or throughput benchmark.
+These tiny hosted samples are point/window observations, not sustained benchmarks, an idle-versus-enabled comparison, a remote-network SLA or production sizing.
 
-The Linux integration harness measures actual primary index store bytes, document count, bytes/document, Elasticsearch process CPU and JVM heap. It reads back the applied seven-day ILM policy. Consult the invocation's integration-summary.json/performance check for actual values; no placeholder measurement is called PASS.
+## Current Windows-native sample
 
-The collector outage test stops Elasticsearch, verifies queued record count, restarts it, compares indexed content and replays after lost acknowledgement. Earlier verified samples delivered 8 records with zero duplicates. This explicitly tests a durable batch pipeline, not a direct Windows network agent. Service restart with populated data is a separate check.
+[Run 39982987945](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39982987945) passed the complete collector CLI, source equality, concurrent outage/prevention and rollback checks. [Original artifacts and hashes](evidence/runs/native-39982987945/README.md) record:
 
-For a rough storage scenario, daily observed records multiplied by measured bytes/document and retention days estimates primary data only. Add Lucene/segment overhead, replicas, snapshots, source logs, SQLite/WAL and disk headroom. This tiny sample does not establish a production daily event rate, so no credible production capacity or retention budget is claimed.
+| Observation | Measured value |
+|---|---|
+| Exact source marker matches | 8 |
+| Maximum creation-to-verified-index time | 32.11 seconds |
+| Time before CLI / inside CLI | 11.53 / 20.58 seconds |
+| Total delivered events, including background | 32 |
+| Windows observation window / total Sysmon process events | 50.66 seconds / 21 |
+| Endpoint CPU at sampling | 0% |
+| RAM total / free | 8,584,425,472 / 5,145,788,416 bytes |
+| System disk total / free | 274,284,392,448 / 87,655,997,440 bytes |
 
-[Native run 39881370276](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39881370276) separately executed the full Windows collector CLI: eight actual records matched within a measured maximum of 110.94 seconds. Its Windows sample lasted 129.63 seconds, with 38 total Sysmon process events, CPU 0% at sampling, RAM 8,584,425,472 bytes (5,241,978,880 free), and system disk 274,284,392,448 bytes (88,722,169,856 free). These are controlled observations, not an idle-versus-enabled performance comparison or remote-network SLA.
+While native Elasticsearch was stopped, the narrow AppLocker target was actually blocked with event 8004 and ordinary CMD stayed allowed. One policy record was buffered and recovered with exact indexed content and zero replay duplicates; exact policy/logging restoration passed. Windows VM snapshot recovery remains NOT RUN.
 
-The same run jointly demonstrated T14 execution: actual narrow AppLocker block 8004 while native Elasticsearch was stopped, ordinary CMD allowed, one policy record buffered/recovered, zero replay duplicates, exact source/index content and verified policy rollback. Original redacted artifacts and hashes are retained in `tests/evidence/runs/native-39881370276/`. Windows snapshot recovery remains NOT RUN. The later [leader-authorized acceptance](evidence/leader-acceptance-2026-10-23.md) covers verified observations without claiming independent peer review.
+## Current Linux integration sample
 
-[Linux integration 39881370269](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39881370269) measured 20 documents, 245,941 primary store bytes, 12,297.05 bytes/document, Elasticsearch CPU 8% and JVM heap 528,436,688 bytes; seven-day ILM configuration/readback passed. That overall run failed snapshot recovery and populated-stack restart, so these measurements do not establish full operational acceptance.
+[Run 39982987869](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39982987869) passed the full integration/browser workflow. Its [original summary](evidence/runs/integration-39982987869/integration-summary.json) records 20 indexed documents, 153,031 primary store bytes, **7,651.55 bytes/document**, Elasticsearch process CPU 17% and JVM heap 391,580,304 bytes. Seven-day ILM configuration/readback, exact twenty-document index restore and populated-stack restart passed. Elapsed seven-day deletion was not simulated.
 
-Subsequent native failures remain visible: run 39981281167 matched eight marker records in 127.00 seconds, including 11.36 seconds before collector startup and 115.64 seconds in its CLI. This fails the original 120-second limit. The collector previously sent every queued background event separately with a refresh wait. The follow-up batches create-only writes (100 events / 4 MiB), validates individual acknowledgements and retains partial failures for replay. It adds no maintenance privilege to the ingest credential. Its actual runtime measurements must establish any improvement; unit batching checks alone are not a latency result.
+For a hypothetical retention scenario, multiply the observed daily record rate by measured bytes/document and retention days to estimate primary data. Add segment variation, replicas, snapshots, source logs, SQLite/WAL and disk headroom. This sample establishes no credible production daily event rate or budget.
 
-The full follow-up [39982987945](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39982987945) passed: eight exact marker matches within **32.11 seconds**, 11.53 seconds before the CLI, **20.58 seconds** in the CLI, and 32 total delivered events including background observations. The Windows observation window was 50.66 seconds with 21 total Sysmon process events. Offline narrow prevention, ordinary allowed CMD, policy-event recovery without duplicates and exact rollback also passed. Different hosted runners and tiny workloads do not establish a sustained speedup distribution or production SLA.
+The [verification history](../docs/verification.md#historical-attempts) retains earlier timing failures and the bounded-bulk repair. Different runners and small workloads do not establish a sustained speedup distribution. Acceptance follows the [scoped leader delegation](evidence/leader-acceptance-2026-10-23.md), without an independent-review claim.

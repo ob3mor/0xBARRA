@@ -81,7 +81,7 @@ def scan_tracked_files():
 
 if __name__ == "__main__":
     validate_compose(yaml.safe_load((ROOT / "infra/local/compose.yaml").read_text()))
-    validate_tasks(json.loads((ROOT / "docs/tasks.json").read_text()))
+    validate_tasks(json.loads((ROOT / ".github/project/tasks.json").read_text()))
     scan_tracked_files()
     print("PASS: static Compose security defaults, task dependency graph and tracked-file secret patterns.")
     print("This is a limited pattern scan, not a guarantee that all secrets are absent.")

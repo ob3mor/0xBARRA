@@ -130,7 +130,7 @@ class InfrastructureGuardrails(unittest.TestCase):
             validate_compose(self.config)
 
     def test_dependency_graph_and_invalid_references(self):
-        tasks = json.loads((ROOT / "docs/tasks.json").read_text())
+        tasks = json.loads((ROOT / ".github/project/tasks.json").read_text())
         validate_tasks(tasks)
         tasks[0]["dependencies"] = ["CS-missing"]
         with self.assertRaises(ValueError):
