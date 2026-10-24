@@ -4,7 +4,7 @@
     "title": "Verify team access",
     "owner": "Omar",
     "priority": "P0",
-    "path": "docs/team-access.md",
+    "path": ".github/project/team-access.md",
     "acceptance": [
       "Confirm all five Trello board members and their actual roles",
       "Record existing GitHub collaborators and pending invitations without inventing identities",
@@ -612,7 +612,7 @@
     "title": "Decide optional Azure demo scope and cost",
     "owner": "Omar",
     "priority": "P1",
-    "path": "infra/azure/README.md",
+    "path": "docs/scope.md",
     "acceptance": [
       "Keep the local path sufficient for project success",
       "If cloud is requested, verify subscription eligibility, available SKU and regional pricing",

@@ -2,7 +2,7 @@
 
 The runtime implementation is `scripts/integration_lab.py:provision_roles`. Actual execution status is recorded per persona in integration-summary.json; a proposed matrix alone is not proof of provisioned access. Test identities are temporary and removed during cleanup, not persistent teammate accounts.
 
-All three runtime personas passed their positive/negative operations and temporary identity cleanup in the completed integration stage of [39944887401](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39944887401). Its original summary is retained with hashes. Workflow cancellation and a later Discover browser failure do not turn those completed checks into an overall browser or independent-review pass.
+All three runtime personas passed their positive/negative operations and temporary identity cleanup in the complete [run 39982987869](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39982987869). Its [original summary and hashes](../tests/evidence/runs/integration-39982987869/README.md) are retained. These are tested temporary roles, not persistent teammate accounts or independent peer acceptance.
 
 | Persona | Granted scope | Positive check | Forbidden checks |
 |---|---|---|---|

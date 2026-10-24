@@ -15,6 +15,8 @@ git switch -c feature/cs-08-rawda
 
 Use your own task number and name. Inspect git status before switching and preserve uncommitted work. Read AGENTS.md, docs/ARCHITECTURE.md, docs/verification.md and the full English Trello prompt. Confirm prerequisites by reading their reviewed outputs. Do not count a scaffold or planned acceptance criterion as completed integration.
 
+Current task prompts live in Trello. The validated machine-readable dependency graph and dated access audit are grouped under [.github/project/](../.github/project/README.md); product guides are indexed in [docs/](README.md).
+
 ## Implement and check
 
 ```text

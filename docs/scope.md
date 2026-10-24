@@ -24,3 +24,9 @@ Universal command blocking, malware execution, kernel drivers, custom ML, Wazuh 
 | PsExec | Process/service evidence, with actual available channels recorded | Service/process correlation and legitimate admin alternative | Applicable ASR/AppLocker behavior proven with actual policy events |
 
 Data ingestion, rule execution and local enforcement are distinct acceptance claims. Each requires its own evidence. See tests/test-matrix.md. Scope and architecture require peer review; foundation publication is not peer sign-off.
+
+## Optional cloud
+
+The selected delivery uses local self-managed Basic and disposable GitHub-hosted runners. Azure is deferred, with no approved subscription, region, SKU, resource scope or cost cap; no cloud resource has been provisioned. CS-32 records that decision, while CS-33/34 remain blocked.
+
+Before any future Azure provisioning, obtain explicit approval of an exact scope and capped compute, disk, network/IP and egress cost. Verify eligibility and current pricing from the account and official sources. Student credit and budget alerts do not guarantee a spending cap. Reuse the validated Basic stack through private TLS, retain an offline fallback and account for residual costs after deallocation. Destructive resource cleanup requires an explicit decision.
