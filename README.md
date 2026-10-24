@@ -124,6 +124,8 @@ Read the [Windows-native run](https://github.com/ob3mor/Threate-WIN-Hunter/actio
 
 ## Explore the project
 
+Browse the [documentation index and repository map](docs/README.md) to find each module and guide.
+
 | Start here | Go deeper |
 |---|---|
 | [Installation](docs/local-deployment.md) · [Architecture](docs/ARCHITECTURE.md) · [Scope](docs/scope.md) | [Collector and onboarding](docs/endpoint-onboarding.md) · [Windows logging](windows/logging/README.md) |
