@@ -1,5 +1,7 @@
 # Local policy laboratory — Hager, CS-04/14/15/21/28
 
+For a staged operating-system allowlist, see the [App Control for Business audit pilot](app-control/README.md).
+
 `Invoke-PolicyLab.ps1` performs narrow actual changes only after the disposable-lab/elevation guard passes. Run the GitHub Windows source and policy lab workflow on a fresh Windows Server 2022 runner. Do not run it on a primary workstation.
 
 ```powershell
