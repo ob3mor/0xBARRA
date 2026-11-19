@@ -1,11 +1,15 @@
+from contextlib import closing
 import importlib.util
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from scripts.collector import Spool, identity
 from scripts.elastic_client import ApiError
+from scripts.windows_collector import run_once
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,6 +37,37 @@ class Receiver:
 class CollectorTests(unittest.TestCase):
     def setUp(self):
         self.events = [json.loads(line) for line in (ROOT / 'detection/scenarios.ndjson').read_text().splitlines()]
+
+    def test_live_collector_drains_a_full_spool_after_an_outage(self):
+        state = {'since': '2026-01-01T00:00:00Z', 'channels': {}}
+        mapper = SimpleNamespace(normalize=lambda record, private_live: self.events[record['record_id'] - 1])
+        receiver = Receiver(fail=True)
+        index = 'commandshield-test'
+
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            closing(Spool(Path(directory) / 'spool.db', capacity=2)) as spool,
+            patch('scripts.windows_collector.subprocess.run') as read,
+        ):
+            read.return_value.returncode = 0
+            for record_id in (1, 2):
+                read.return_value.stdout = json.dumps({'records': [{'record_id': record_id}]}).encode()
+                with self.assertRaises(ApiError):
+                    run_once(state, ['Security'], spool, mapper, receiver, index)
+                self.assertEqual(state['channels']['Security'], record_id)
+                self.assertEqual(spool.pending(), record_id)
+
+            read.return_value.stdout = b'{"records":[{"record_id":3}]}'
+            with self.assertRaises(BufferError):
+                run_once(state, ['Security'], spool, mapper, receiver, index)
+            self.assertEqual(state['channels']['Security'], 2)
+            self.assertEqual(spool.pending(), 2)
+
+            receiver.fail = False
+            self.assertEqual(run_once(state, ['Security'], spool, mapper, receiver, index), 3)
+            self.assertEqual(state['channels']['Security'], 3)
+            self.assertEqual(spool.pending(), 0)
+            self.assertEqual(receiver.docs, {identity(event): event for event in self.events[:3]})
 
     def test_outage_persistence_and_idempotent_replay(self):
         with tempfile.TemporaryDirectory() as directory:

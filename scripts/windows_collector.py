@@ -29,6 +29,17 @@ def run_once(state, channels, spool, mapper, client, index):
         if result.returncode:
             raise RuntimeError('A source channel is unavailable, disabled, denied, reset or failed; checkpoint not advanced')
         return channel,json.loads(result.stdout.decode('utf-8-sig',errors='strict'))
+
+    # Make room for new records when Elasticsearch comes back after an outage.
+    # Keep collecting into the remaining capacity if delivery is still unavailable.
+    delivered = 0
+    delivery_error = None
+    try:
+        delivered = spool.flush(client, index)
+    except (OSError, ApiError) as error:
+        delivery_error = error
+    spool.prune_delivered()
+
     # Native PowerShell startup is significant on hosted Windows. Read bounded
     # independent channels concurrently; queue writes/checkpoints stay serial.
     with ThreadPoolExecutor(max_workers=min(4,max(1,len(channels)))) as readers:
@@ -38,7 +49,9 @@ def run_once(state, channels, spool, mapper, client, index):
             if record['records']:
                 state['channels'][channel]=max(int(item['record_id']) for item in record['records'])
     # A failed delivery leaves committed events queued and will be replayed on restart.
-    delivered=spool.flush(client,index)
+    if delivery_error is not None:
+        raise delivery_error
+    delivered += spool.flush(client, index)
     spool.prune_delivered()
     return delivered
 
@@ -67,7 +80,7 @@ def main():
             try:
                 sent=run_once(state,args.channel or CHANNELS,spool,mapper,client,args.index)
                 print(json.dumps({'delivered_or_replayed':sent,'pending':spool.pending()}),flush=True)
-            except (OSError,ApiError,RuntimeError) as error:
+            except (OSError,ApiError,RuntimeError,BufferError) as error:
                 print(json.dumps({'status':'retry_required','error_type':type(error).__name__,'pending':spool.pending()}),flush=True)
                 if args.once:raise
             finally:
