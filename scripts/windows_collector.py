@@ -20,6 +20,18 @@ ROOT=Path(__file__).resolve().parents[1]
 CHANNELS=('Security','Microsoft-Windows-PowerShell/Operational','Microsoft-Windows-Sysmon/Operational',
           'Microsoft-Windows-AppLocker/EXE and DLL','Microsoft-Windows-AppLocker/MSI and Script',
           'Microsoft-Windows-Windows Defender/Operational','System')
+# PowerShell Core is installed on some endpoints only; probe once at startup so
+# its 4104 script-block events are collected wherever the channel exists.
+OPTIONAL_CHANNELS=('PowerShellCore/Operational',)
+
+def available_channels(channels):
+    available=[]
+    for channel in channels:
+        result=subprocess.run(['powershell.exe','-NoProfile','-NonInteractive','-Command',
+                    "Get-WinEvent -ListLog '"+channel+"' -ErrorAction Stop | Out-Null"],capture_output=True,timeout=60)
+        if result.returncode==0:
+            available.append(channel)
+    return available
 
 
 def run_once(state, channels, spool, mapper, client, index):
@@ -50,7 +62,7 @@ def main():
     parser.add_argument('--ca',type=Path,required=True)
     parser.add_argument('--index',required=True)
     parser.add_argument('--once',action='store_true')
-    parser.add_argument('--channel',action='append',choices=CHANNELS+('PowerShellCore/Operational',))
+    parser.add_argument('--channel',action='append',choices=CHANNELS+OPTIONAL_CHANNELS)
     args=parser.parse_args()
     if os.name!='nt':parser.error('Native Windows event access requires Windows')
     secure_directory(args.private_state)
@@ -63,9 +75,10 @@ def main():
     mapper=importlib.util.module_from_spec(spec);spec.loader.exec_module(mapper)
     spool=Spool(args.private_state/'events.sqlite')
     try:
+        channels=args.channel or CHANNELS+tuple(available_channels(OPTIONAL_CHANNELS))
         while True:
             try:
-                sent=run_once(state,args.channel or CHANNELS,spool,mapper,client,args.index)
+                sent=run_once(state,channels,spool,mapper,client,args.index)
                 print(json.dumps({'delivered_or_replayed':sent,'pending':spool.pending()}),flush=True)
             except (OSError,ApiError,RuntimeError) as error:
                 print(json.dumps({'status':'retry_required','error_type':type(error).__name__,'pending':spool.pending()}),flush=True)
