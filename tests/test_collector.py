@@ -4,7 +4,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from scripts.collector import Spool, identity
+from contextlib import closing
+
+from scripts.collector import Spool, deliver_batch, identity
 from scripts.elastic_client import ApiError
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +33,28 @@ class Receiver:
 
 
 class CollectorTests(unittest.TestCase):
+    def test_batch_delivery_drains_a_full_spool_before_new_input(self):
+        index = 'commandshield-test'
+        with tempfile.TemporaryDirectory() as directory:
+            with closing(Spool(Path(directory) / 'spool.db', capacity=2)) as spool:
+                receiver = Receiver(fail=True)
+                # The outage still spools new input; only delivery fails.
+                with self.assertRaises(ApiError):
+                    deliver_batch(spool, self.events[:1], receiver, index)
+                self.assertEqual(spool.pending(), 1)
+                with self.assertRaises(ApiError):
+                    deliver_batch(spool, self.events[1:2], receiver, index)
+                self.assertEqual(spool.pending(), 2)
+                # Full spool plus unreachable Elastic: no silent loss or exit past the backlog.
+                with self.assertRaises(BufferError):
+                    deliver_batch(spool, self.events[2:3], receiver, index)
+                self.assertEqual(spool.pending(), 2)
+                # Service returns: the backlog drains first, then the new event is accepted.
+                receiver.fail = False
+                self.assertEqual(deliver_batch(spool, self.events[2:3], receiver, index), 3)
+                self.assertEqual(spool.pending(), 0)
+                self.assertEqual(receiver.docs, {identity(event): event for event in self.events[:3]})
+
     def setUp(self):
         self.events = [json.loads(line) for line in (ROOT / 'detection/scenarios.ndjson').read_text().splitlines()]
 
