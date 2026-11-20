@@ -124,6 +124,26 @@ class Spool:
             self.db.execute('DELETE FROM queue WHERE delivered=1')
 
 
+def deliver_batch(spool, events, client, index):
+    # Deliver and prune any backlog before enqueueing new input, so a spool
+    # that filled during an outage drains instead of rejecting fresh events.
+    # New input is still queued when delivery is down; a truly full spool
+    # raises BufferError and retains every pending record.
+    delivered = 0
+    delivery_error = None
+    try:
+        delivered = spool.flush(client, index)
+    except (OSError, ApiError) as error:
+        delivery_error = error
+    spool.prune_delivered()
+    spool.enqueue(events)
+    if delivery_error is not None:
+        raise delivery_error
+    delivered += spool.flush(client, index)
+    spool.prune_delivered()
+    return delivered
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('input', type=Path)
@@ -135,12 +155,10 @@ def main():
     spool = Spool(args.spool)
     try:
         events = [json.loads(line) for line in args.input.read_text(encoding='utf-8-sig').splitlines() if line.strip()]
-        spool.enqueue(events)
         key = args.api_key_file.read_text().strip()
         if not re.fullmatch(r'[A-Za-z0-9+/=_-]+', key):
             raise ValueError('Malformed encoded API key file')
-        sent = spool.flush(Client('ApiKey ' + key, args.ca), args.index)
-        spool.prune_delivered()
+        sent = deliver_batch(spool, events, Client('ApiKey ' + key, args.ca), args.index)
         print(json.dumps({'delivered_or_replayed': sent, 'pending': spool.pending()}))
     finally:
         spool.close()
