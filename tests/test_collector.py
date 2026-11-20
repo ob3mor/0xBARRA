@@ -159,3 +159,37 @@ class CollectorTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+class SpoolCapacityTests(unittest.TestCase):
+    def setUp(self):
+        self.events = [json.loads(line) for line in (ROOT / 'detection/scenarios.ndjson').read_text().splitlines()]
+
+    @staticmethod
+    def _payload_size(event):
+        return len(json.dumps(event, sort_keys=True, separators=(',', ':')).encode('utf-8'))
+
+    def test_delivered_rows_do_not_count_toward_capacity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            spool = Spool(Path(directory) / 'spool.db', capacity=2)
+            try:
+                spool.enqueue(self.events[:2])
+                spool.db.execute('UPDATE queue SET delivered=1')
+                spool.db.commit()
+                # Delivered rows await pruning; they must not block new input.
+                spool.enqueue([self.events[2]])
+                self.assertEqual(spool.pending(), 1)
+            finally:
+                spool.close()
+
+    def test_delivered_rows_do_not_count_toward_payload_bytes(self):
+        sizes = [self._payload_size(event) for event in self.events[:3]]
+        with tempfile.TemporaryDirectory() as directory:
+            spool = Spool(Path(directory) / 'spool.db', max_payload_bytes=sum(sizes) - 1)
+            try:
+                spool.enqueue(self.events[:2])
+                spool.db.execute('UPDATE queue SET delivered=1')
+                spool.db.commit()
+                spool.enqueue([self.events[2]])
+                self.assertEqual(spool.pending(), 1)
+            finally:
+                spool.close()
