@@ -54,7 +54,7 @@ class Spool:
         with self.db:
             # Serialize the capacity check and insertion across collector processes.
             self.db.execute('BEGIN IMMEDIATE')
-            size = self.db.execute('SELECT COALESCE(SUM(length(CAST(payload AS BLOB))),0) FROM queue').fetchone()[0]
+            size = self.db.execute('SELECT COALESCE(SUM(length(CAST(payload AS BLOB))),0) FROM queue WHERE delivered=0').fetchone()[0]
             for event in events:
                 event_id = identity(event)
                 payload = json.dumps(event, sort_keys=True, separators=(',', ':'))
@@ -66,7 +66,7 @@ class Spool:
                     continue
                 if payload_size > self.max_event_bytes or size + payload_size > self.max_payload_bytes:
                     raise BufferError('Spool payload byte bound reached; transaction was not committed')
-                if self.db.execute('SELECT COUNT(*) FROM queue').fetchone()[0] >= self.capacity:
+                if self.db.execute('SELECT COUNT(*) FROM queue WHERE delivered=0').fetchone()[0] >= self.capacity:
                     raise BufferError('Spool capacity reached; no data was silently dropped')
                 self.db.execute('INSERT INTO queue(id,payload) VALUES (?,?)', (event_id, payload))
                 size += payload_size
