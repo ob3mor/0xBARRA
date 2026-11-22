@@ -1,5 +1,16 @@
 # Local policy laboratory — Hager, CS-04/14/15/21/28
 
+For daily operation with Windows Local Group Policy, use the [standalone AppLocker runbook](applocker/README.md). To exercise only the narrow AppLocker audit, block and rollback in an attested disposable VM:
+
+```powershell
+.\windows\policies\Invoke-PolicyLab.ps1 -ConfirmIsolatedLab -AppLockerOnly `
+    -LabAttestation C:\private\lab-attestation.json -OutputDirectory C:\private\commandshield-gpo-lab
+```
+
+This mode uses local Windows tools and writes its redacted evidence locally. Its service start is temporary. Use the runbook for the automatic startup configuration and reboot check.
+
+## Previous combined validation path
+
 `Invoke-PolicyLab.ps1` performs narrow actual changes only after the disposable-lab/elevation guard passes. Run the GitHub Windows source and policy lab workflow on a fresh Windows Server 2022 runner. Do not run it on a primary workstation.
 
 ```powershell

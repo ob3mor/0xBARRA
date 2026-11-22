@@ -1,10 +1,19 @@
 # Hager: CS-04/14/15/21/28. Real mutation only on a disposable hosted VM.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$OutputDirectory, [switch]$ConfirmIsolatedLab, [string]$LabAttestation, [string]$OfflineProbeContext)
+param(
+    [Parameter(Mandatory)][string]$OutputDirectory,
+    [switch]$ConfirmIsolatedLab,
+    [string]$LabAttestation,
+    [string]$OfflineProbeContext,
+    [switch]$AppLockerOnly
+)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'LabSafety.psm1') -Force
 Assert-DisposableLab -ConfirmIsolatedLab:$ConfirmIsolatedLab -LabAttestation $LabAttestation
+if ($AppLockerOnly -and $OfflineProbeContext) {
+    throw 'The AppLocker-only lab cannot use an integration probe.'
+}
 $root = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $root) { throw 'A new policy output directory is required.' }
 New-Item -ItemType Directory -Path $root | Out-Null
@@ -72,7 +81,9 @@ function Invoke-LabExecutable([string]$Path, [PSCredential]$Credential, [string]
 
 try {
     # ASR remains audit-only. A missing/inactive Defender is NOT RUN, never a pass.
-    if (Get-Command Get-MpComputerStatus -ErrorAction SilentlyContinue) {
+    if ($AppLockerOnly) {
+        $checks.Add(@{name='ASR per-rule Audit configuration';status='NOT RUN';reason='AppLocker-only lab'})
+    } elseif (Get-Command Get-MpComputerStatus -ErrorAction SilentlyContinue) {
         try {
             $status = Get-MpComputerStatus
             if (-not $status.AMServiceEnabled -or -not $status.AntivirusEnabled) { throw 'Defender inactive' }
@@ -282,10 +293,10 @@ try {
         if (-not $channelWasEnabled) { & wevtutil.exe sl 'Microsoft-Windows-AppLocker/EXE and DLL' /e:false }
         if ($converterWasDisabled) { Disable-ScheduledTask -TaskName $converterTask.TaskName -TaskPath $converterTask.TaskPath | Out-Null }
         Write-LabJson @{checks=$checks.ToArray();synthetic=$false;rollback_verified=$restored;
-            limitations=@('Disposable hosted Windows VM only','Snapshot restore not available','ASR audit configuration is not proof of a behavior event or prevention')
+            limitations=@('Disposable Windows lab only','Reboot and snapshot restore are outside this run','ASR audit configuration is not proof of a behavior event or prevention')
         } (Join-Path $safe 'policy-summary.json')
         $events.ToArray() | ForEach-Object { $_ | ConvertTo-Json -Depth 12 -Compress } | Set-Content -LiteralPath (Join-Path $safe 'policy-events.ndjson') -Encoding UTF8
     }
 }
 if (@($checks | Where-Object { $_.status -eq 'FAIL' }).Count) { throw 'Policy lab recorded a failure; see redacted summary.' }
-Write-Output 'PASS: narrow lab policy checks and baseline restoration. See explicit NOT RUN ASR limitations.'
+Write-Output 'PASS: narrow lab policy checks and baseline restoration. See the redacted summary for each outcome.'

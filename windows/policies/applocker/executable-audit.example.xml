@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppLockerPolicy Version="1">
+  <RuleCollection Type="Exe" EnforcementMode="AuditOnly">
+    <FilePathRule Id="9cebbbe0-3612-4c99-adcc-1774a4606255" Name="Recovery administrators" Description="Allow executables for local administrators in the lab" UserOrGroupSid="S-1-5-32-544" Action="Allow">
+      <Conditions>
+        <FilePathCondition Path="*" />
+      </Conditions>
+    </FilePathRule>
+    <FilePathRule Id="7f8929b0-d234-4d10-b4c2-7db9deff0e48" Name="Windows executables" Description="Review and exclude every location writable by standard users" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions>
+        <FilePathCondition Path="%WINDIR%\*" />
+      </Conditions>
+      <Exceptions>
+        <FilePathCondition Path="%WINDIR%\Temp\*" />
+      </Exceptions>
+    </FilePathRule>
+    <FilePathRule Id="962f65db-5320-4707-9fed-d8c4ee49456c" Name="Program Files executables" Description="Review installed applications and directory permissions" UserOrGroupSid="S-1-1-0" Action="Allow">
+      <Conditions>
+        <FilePathCondition Path="%PROGRAMFILES%\*" />
+      </Conditions>
+    </FilePathRule>
+  </RuleCollection>
+</AppLockerPolicy>

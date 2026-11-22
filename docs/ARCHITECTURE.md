@@ -1,5 +1,13 @@
 # Architecture
 
+## Local Group Policy runtime
+
+Local Group Policy stores the AppLocker rules. The built-in Windows Application Identity service evaluates them locally. Windows Event Viewer provides the result for the configured rule collection. See the [standalone AppLocker runbook](../windows/policies/applocker/README.md) for setup, reboot verification and rollback.
+
+## Historical investigation integration
+
+The architecture below describes the previous integration and the environment used by its retained evidence.
+
 ```mermaid
 flowchart LR
   subgraph W[Isolated Windows lab]
