@@ -19,6 +19,17 @@ Current task prompts live in Trello. The validated machine-readable dependency g
 
 ## Implement and check
 
+For 0xBΛRRΛ, run the .NET checks on Windows 11.
+
+~~~powershell
+dotnet restore 0xBARRA.sln --locked-mode
+dotnet build 0xBARRA.sln --no-restore
+dotnet test 0xBARRA.sln --no-build
+./packaging/Verify-Console.ps1
+~~~
+
+Use the Python checks for the retained CommandShield lab and repository contracts.
+
 ```text
 python -m pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v

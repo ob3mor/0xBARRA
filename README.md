@@ -1,6 +1,6 @@
 # 0xBΛRRΛ
 
-Offline-first Windows 11 endpoint protection. The .NET service reads Windows security posture and verifies local threat intelligence. The terminal UI shows current status, policy previews, guard counters and recovery state.
+Offline-first Windows 11 endpoint protection. The .NET service reads Windows security posture and verifies local threat intelligence. The terminal UI shows current status, policy posture, guard counters and recovery state. The CLI generates policy previews.
 
 ## Try the terminal UI
 

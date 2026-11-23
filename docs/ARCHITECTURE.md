@@ -1,4 +1,6 @@
-# Architecture
+# CommandShield lab architecture
+
+For the standalone .NET service and terminal client, see the [0xBΛRRΛ architecture](v4/ARCHITECTURE.md).
 
 ```mermaid
 flowchart LR

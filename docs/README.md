@@ -10,7 +10,7 @@
 
 ## CommandShield lab archive
 
-The guides and evidence below document the earlier Windows telemetry and Elastic lab. Recorded test outcomes apply to their original commits.
+The guides and evidence below document the earlier Windows telemetry and Elastic lab. Recorded test outcomes apply to their original commits. See the [original project overview and screenshots](https://github.com/ob3mor/Threate-WIN-Hunter/blob/43e53044878153f876a59900ab12cee5daf4fc27/README.md).
 
 ### Start and operate the lab
 
