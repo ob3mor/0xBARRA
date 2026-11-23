@@ -1,6 +1,18 @@
 # Documentation
 
-## Start and operate the lab
+## 0xBΛRRΛ
+
+- [Architecture](v4/ARCHITECTURE.md)
+- [Threat model and privacy](v4/THREAT_MODEL.md)
+- [Policy matrix](v4/POLICY_MATRIX.md)
+- [Build, install and recover](v4/OPERATIONS.md)
+- [Verification](v4/VERIFICATION.md)
+
+## CommandShield lab archive
+
+The guides and evidence below document the earlier Windows telemetry and Elastic lab. Recorded test outcomes apply to their original commits.
+
+### Start and operate the lab
 
 | Guide | Purpose |
 |---|---|
@@ -10,7 +22,7 @@
 | [Windows logging](../windows/logging/README.md) · [Policy lab](../windows/policies/README.md) | Source configuration, audit, limited enforcement and restoration |
 | [RBAC](rbac-matrix.md) · [Backup](backup-recovery.md) · [Rollback](rollback.md) | Access boundaries and recovery procedures |
 
-## Investigate and verify
+### Investigate and verify
 
 | Guide | Purpose |
 |---|---|
@@ -20,7 +32,7 @@
 | [Verification](verification.md) · [Delivery status](project-status.md) | Actual results, historical failures and remaining coverage |
 | [Performance](../tests/performance-report.md) · [Demo](demo.md) | Controlled observations and a reproducible walkthrough |
 
-## Repository map
+### Repository map
 
 | Directory | Contents |
 |---|---|

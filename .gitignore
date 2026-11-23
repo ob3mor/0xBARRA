@@ -17,3 +17,9 @@ tests/evidence/private/
 *.zip
 .DS_Store
 Thumbs.db
+
+# .NET build and packaging output
+**/bin/
+**/obj/
+TestResults/
+artifacts/
