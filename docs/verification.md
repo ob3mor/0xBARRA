@@ -1,4 +1,6 @@
-# Verification record
+# CommandShield lab verification
+
+For the standalone .NET service and terminal client, see the [0xBΛRRΛ verification record](v4/VERIFICATION.md).
 
 The verified implementation is `c84c762808a7c5771e5f0c9a75478549fb9b7969`, tested as merge `b7eb2b014c0a7d6bae352d4208149ea9701c8cc0` on 2026-10-23 and integrated by [PR #5](https://github.com/ob3mor/Threate-WIN-Hunter/pull/5). Runtime checks used disposable GitHub-hosted Windows/Linux machines. Docker was unavailable on the primary workstation, and no policy experiment ran there.
 
