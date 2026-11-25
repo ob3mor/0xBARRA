@@ -77,11 +77,12 @@ internal static class Terminal
         var tiny = AnsiConsole.Profile.Height < 24;
         var title = $"[bold {Accent}]{Product.DisplayName}[/]  [{Muted}]endpoint protection[/]";
         var health = model is null ? "[#ff9f89]DISCONNECTED[/]"
+            : model.Health == "read-only" ? "[#80e5cd]READ-ONLY[/]"
             : model.Health == "online" ? "[#95cda4]ONLINE[/]" : "[#f0a35c]DEGRADED[/]";
         var status = new Markup($"{health}   [{Muted}]{Markup.Escape(model?.Profile.ToUpperInvariant() ?? "NO PROFILE")}   •   LOCAL[/]");
         var sections = new List<IRenderable> { new Markup(title), status, Text.Empty };
 
-        var rows = help ? Help() : Rows(model, connection.Error, page);
+        var rows = help ? Help(model) : Rows(model, connection.Error, page);
         var detail = new Panel(new Rows(rows.Select(r => new Markup(r))))
         {
             Header = new PanelHeader(help ? "  Privacy & limits  " : $"  {Views[page]}  "),
@@ -121,6 +122,8 @@ internal static class Terminal
 
         return page switch
         {
+            0 when model.Health == "read-only" => model.Controls.Select(c => Label(c.Name, c.State))
+                .Append("Local Windows posture. Service features require a lab installation.").ToArray(),
             0 => [Label("Host", model.Host), Label("Profile", model.Profile),
                 Label("Firewall", model.Firewall.State), Label("Intelligence", model.Intel.State),
                 Label("Runtime guard", model.Guard.Mode), Label("Updated (UTC)", When(model.UpdatedAt))],
@@ -141,7 +144,12 @@ internal static class Terminal
         };
     }
 
-    private static string[] Help() =>
+    private static string[] Help(Barra.Core.Status? model) => model?.Health == "read-only" ?
+    [
+        "This dashboard reads service status and local Windows settings.",
+        "Use 2 to inspect the source of each policy reading.",
+        "Q closes the portable dashboard."
+    ] :
     [
         "The service publishes current posture and session counters.",
         "Review snapshots can miss short-lived processes.",

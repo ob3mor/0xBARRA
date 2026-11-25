@@ -1,9 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\Barra.Core\Barra.Core.csproj" />
+    <Compile Include="..\Barra.Service\WindowsPosture.cs" Link="WindowsPosture.cs" />
+    <EmbeddedResource Include="$(BarraBundle)" LogicalName="Barra.LabBundle.zip" Condition="'$(BarraBundle)' != ''" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Spectre.Console" Version="0.54.0" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.8" />
   </ItemGroup>
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -11,5 +14,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>0xBARRA</AssemblyName>
+    <Version>4.0.0</Version>
+    <ApplicationIcon>..\..\packaging\barra.ico</ApplicationIcon>
   </PropertyGroup>
 </Project>
