@@ -24,10 +24,20 @@ async Task<int> RunAsync(string[] input)
 {
     switch (input)
     {
+        case [] when !development && PortableBundle.Included:
+        case ["open"]:
+            return await Terminal.RunAsync(DashboardAsync);
+        case ["open", "--snapshot"]:
+            Terminal.RenderFrame(await DashboardAsync());
+            return 0;
+        case ["--extract", var directory] when PortableBundle.Included:
+            PortableBundle.Extract(directory);
+            return 0;
         case [] or ["--help"] or ["help"]:
             Console.WriteLine("""
                 0xBΛRRΛ · offline Windows protection
                 Usage: 0xBARRA [--dev] <command>
+                  open [--snapshot]              Dashboard or standalone Windows posture
                   tui [--snapshot]                Terminal console / single frame
                   status [--json]                Current service snapshot
                   diagnostics | capabilities     Windows capabilities and service state
@@ -44,6 +54,8 @@ async Task<int> RunAsync(string[] input)
                 Native mutation and recovery use elevated lab scripts in packaging.
                 --dev selects the development console's separate pipe.
                 """);
+            if (PortableBundle.Included)
+                Console.WriteLine("  --extract DIRECTORY            Export the complete lab bundle to a new directory.");
             return 0;
         case ["tui" or "dashboard"]:
             return await Terminal.RunAsync(FetchAsync);
@@ -92,6 +104,13 @@ async Task<int> RunAsync(string[] input)
         case ["recovery", "list"]: Print(snapshot.Recovery); break;
     }
     return 0;
+}
+
+Task<Connection> DashboardAsync()
+{
+    if (development || !OperatingSystem.IsWindows() || PortableBundle.ServiceInstalled())
+        return FetchAsync();
+    return Task.FromResult(new Connection(PortableBundle.ReadPosture(), null));
 }
 
 async Task<Connection> FetchAsync()

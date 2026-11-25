@@ -1,11 +1,9 @@
 using System.Security.Cryptography;
-using System.ServiceProcess;
 using System.Text;
 using System.Text.Json;
 using Barra.Core;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Microsoft.Win32;
 
 internal sealed class MonitorWorker(RuntimeOptions options, MonitorState state, ILogger<MonitorWorker> logger) : BackgroundService
 {
@@ -21,7 +19,7 @@ internal sealed class MonitorWorker(RuntimeOptions options, MonitorState state, 
             var settings = Settings.Defaults;
             var intel = new IntelState("not configured", null, 0, 0);
             var guard = review.State("disabled");
-            var controls = Inventory();
+            var controls = WindowsPosture.Inventory();
             var firewall = new FirewallState("not configured", 0, 0, "No transaction available");
             var recovery = new RecoveryState("no snapshot", null, null);
             string? issue = null;
@@ -91,44 +89,5 @@ internal sealed class MonitorWorker(RuntimeOptions options, MonitorState state, 
         if (!Guid.TryParseExact(value, "D", out var id) || id == Guid.Empty)
             throw new InvalidDataException("Invalid feed pointer.");
         return Path.Combine(state, "intel", id.ToString("D"));
-    }
-
-    private static Control[] Inventory()
-    {
-        string ServiceState(string name)
-        {
-            try
-            {
-                using var service = new ServiceController(name);
-                return service.Status.ToString();
-            }
-            catch (InvalidOperationException)
-            {
-                return "unavailable";
-            }
-        }
-
-        string Dword(string key, string name)
-        {
-            try
-            {
-                return Registry.GetValue(key, name, null) is int value ? value.ToString() : "unconfigured";
-            }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
-            {
-                return "unknown";
-            }
-        }
-
-        const string policies = @"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies";
-        return
-        [
-            new("AppLocker", ServiceState("AppIDSvc"), "Application Identity service only"),
-            new("App Control", File.Exists(Path.Combine(Environment.SystemDirectory, "CiTool.exe")) ? "tool detected" : "unknown",
-                "CiTool availability only"),
-            new("Windows Firewall", ServiceState("MpsSvc"), "Firewall service only"),
-            new("UAC EnableLUA", Dword(policies + @"\System", "EnableLUA"), "Local registry posture"),
-            new("AutoRun NoDriveTypeAutoRun", Dword(policies + @"\Explorer", "NoDriveTypeAutoRun"), "Local registry posture")
-        ];
     }
 }

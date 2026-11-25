@@ -1,5 +1,15 @@
 # Run, install and recover 0xBΛRRΛ
 
+## Open the standalone EXE
+
+Double-click `0xBARRA.exe` on Windows 11 x64. The dashboard reads local Windows posture immediately. On a machine with the lab service installed it uses the service connection. Press `Q` to quit. Run `0xBARRA.exe --help` for CLI commands.
+
+Build the single file with `./packaging/Publish-Executable.ps1`. The default output is `artifacts/win-x64/0xBARRA.exe`. It includes the .NET runtime, service, CLI and lab scripts. For the lab installation, extract into a new folder under an existing trusted parent, then follow the steps below from that folder.
+
+```powershell
+.\0xBARRA.exe --extract C:\Lab\BarraBundle
+```
+
 ## Development console
 
 Build with the .NET 10 SDK on Windows 11. Open two terminals in the repository.
@@ -22,7 +32,7 @@ The development console uses a separate pipe restricted to its own Windows accou
 
 The x64 bundle is in `artifacts/barra` with SHA-256 checksums. It includes the .NET runtime. Sign the executable and scripts and verify release provenance before distributing them. The local bundle is unsigned.
 
-Use a disposable isolated Windows VM with a checkpoint, a recovery administrator and a separate standard account. Run the published administrative scripts from a trusted directory using elevated 64-bit Windows PowerShell 5.1. Prepare the [machine-bound lab attestation](../../windows/policies/LabSafety.psm1). Supply both `-ConfirmIsolatedLab` and `-LabAttestation <path>` for installation and admin actions.
+Use a disposable isolated Windows VM with a checkpoint, a recovery administrator and a separate standard account. Run the published administrative scripts from a trusted directory using elevated 64-bit Windows PowerShell 5.1. Prepare the machine-bound lab attestation described in the bundled `admin/LabSafety.psm1`. Supply both `-ConfirmIsolatedLab` and `-LabAttestation <path>` for installation and admin actions.
 
 ```powershell
 ./admin/Install.ps1 -ConfirmIsolatedLab -LabAttestation C:\private\lab-attestation.json

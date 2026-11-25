@@ -1,8 +1,12 @@
 # 0xBΛRRΛ
 
+<img src="docs/assets/barra-logo.png" width="88" alt="0xBΛRRΛ shield">
+
 Offline-first Windows 11 endpoint protection. The .NET service reads Windows security posture and verifies local threat intelligence. The terminal UI shows current status, policy posture, guard counters and recovery state. The CLI generates policy previews.
 
 ## Try the terminal UI
+
+Double-click the standalone Windows x64 executable to open the local dashboard. To build the executable with the CLI, service and lab tools embedded, run `./packaging/Publish-Executable.ps1`. The output is `artifacts/win-x64/0xBARRA.exe`. [Usage and extraction](docs/v4/OPERATIONS.md#open-the-standalone-exe)
 
 On Windows 11 with the .NET 10 SDK, build and test from the repository root.
 
