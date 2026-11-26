@@ -26,7 +26,7 @@ try {
         }
         $seen[$name] = $true
     }
-    foreach ($name in 'admin\Install.ps1','admin\Remove.ps1','service\Barra.Service.exe','cli\0xBARRA.exe','examples\barra\settings.json','docs\v4\OPERATIONS.md','barra-logo.png') {
+    foreach ($name in 'admin\Install.ps1','admin\Remove.ps1','admin\Harden.ps1','admin\LabSafety.psm1','service\Barra.Service.exe','cli\0xBARRA.exe','examples\settings.json','docs\OPERATIONS.md','barra-logo.png') {
         if (!$seen.ContainsKey($name)) { throw "Missing bundle component: $name" }
     }
     $retry = Start-Process -FilePath $exe -ArgumentList ('--extract "{0}"' -f $bundle) -PassThru -Wait `

@@ -42,12 +42,18 @@ $reviewAcl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new(
     [Security.Principal.SecurityIdentifier]::new('S-1-5-11'), 'ReadAndExecute', 'ContainerInherit,ObjectInherit', 'None', 'Allow'))
 Set-Acl -LiteralPath $review.FullName -AclObject $reviewAcl
 New-Item -ItemType Directory -Path (Join-Path $state.FullName 'intel') | Out-Null
+# Quarantine inherits the state ACL: SYSTEM and Administrators only, so a held file cannot be run or read back.
+New-Item -ItemType Directory -Path (Join-Path $state.FullName 'shield\quarantine') | Out-Null
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'settings.json') -Destination (Join-Path $state.FullName 'settings.json')
 
 $exe = Join-Path $root 'service\Barra.Service.exe'
-New-Service -Name 0xBARRASvc -DisplayName '0xBΛRRΛ Endpoint Service' -BinaryPathName ('"{0}"' -f $exe) -StartupType Automatic | Out-Null
+New-Service -Name 0xBARRASvc -DisplayName '0xBARRA File Shield' -BinaryPathName ('"{0}"' -f $exe) -StartupType Automatic `
+    -Description 'Inspects new files in user folders and quarantines suspicious ones before they run. Offline.' | Out-Null
+# A protection service that stopped unexpectedly should come back by itself: after 5 s twice, then after 60 s.
+& (Join-Path ([Environment]::SystemDirectory) 'sc.exe') failure 0xBARRASvc reset= 86400 actions= restart/5000/restart/5000/restart/60000 | Out-Null
+if ($LASTEXITCODE -ne 0) { Write-Warning 'Service recovery actions could not be set.' }
 Start-Service -Name 0xBARRASvc
-for ($attempt = 0; $attempt -lt 5; $attempt++) {
+for ($attempt = 0; $attempt -lt 10; $attempt++) {
     $status = & (Join-Path $root 'cli\0xBARRA.exe') status --json
     if ($LASTEXITCODE -eq 0) {
         $status

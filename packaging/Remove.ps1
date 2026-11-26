@@ -19,7 +19,11 @@ try {
         & $sc delete 0xBARRASvc
         if ($LASTEXITCODE -ne 0) { throw 'Windows could not unregister the service.' }
     }
-    Write-Output "Service removed. Installed files and transaction state are available at $root."
+    $hardening = Join-Path $state 'hardening.json'
+    if ((Test-Path -LiteralPath $hardening) -and (Get-Content -LiteralPath $hardening -Raw | ConvertFrom-Json).state -ne 'restored') {
+        Write-Warning 'Policy hardening is still applied and keeps working without the service. Undo it with Harden.ps1 -Action Restore.'
+    }
+    Write-Output "Service removed. Installed files, quarantined files and transaction state remain at $root."
 } finally {
     $lock.Dispose()
 }

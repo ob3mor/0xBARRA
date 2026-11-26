@@ -86,12 +86,19 @@ public static partial class Intelligence
             _ when profile == "basic" => ("review", "Basic is preview-only"),
             { Type: "ip" or "cidr", Value: var value } when SafeFirewallTarget(value) =>
                 ("firewall-candidate", "Eligible for explicit lab approval"),
-            { Type: "sha256", ImageName: not null } =>
-                ("guard-review", "Compare on-disk hash for the named image during review"),
+            { Type: "sha256" } => ("file-block", "Shield quarantines a matching file when enforcing"),
             _ => ("review", "No supported action for this indicator")
         };
         return new Decision(item.Id, item.Type, item.Value, action, reason, item.ValidUntil);
     }
+
+    /// <summary>
+    /// SHA-256 values an administrator signed and approved. The profile is not consulted here: Basic still
+    /// reports a match, and <see cref="ShieldPolicy"/> decides whether anything is moved.
+    /// </summary>
+    public static HashSet<string> ApprovedHashes(Feed feed, DateTimeOffset now) => feed.Indicators
+        .Where(i => i is { Type: "sha256", ReviewStatus: "approved", Confidence: >= 90 } && i.ValidUntil > now)
+        .Select(i => i.Value).ToHashSet(StringComparer.Ordinal);
 
     private static bool ValidValue(Indicator item)
     {
@@ -151,17 +158,5 @@ public static partial class Intelligence
             && !(bytes[0] == 192 && bytes[1] == 168)
             && !(bytes[0] == 100 && bytes[1] is >= 64 and <= 127)
             && !(bytes[0] == 198 && bytes[1] is 18 or 19);
-    }
-}
-
-public sealed record Settings(int SchemaVersion, string Profile, string GuardMode, int ScanIntervalSeconds)
-{
-    public static Settings Defaults { get; } = new(1, "basic", "disabled", 3);
-
-    public void Validate()
-    {
-        if (SchemaVersion != 1 || !Intelligence.IsProfile(Profile) || GuardMode is not ("disabled" or "review-only")
-            || (Profile == "basic" && GuardMode != "disabled") || ScanIntervalSeconds is < 2 or > 15)
-            throw new InvalidDataException("Invalid settings or unsupported guard mode.");
     }
 }

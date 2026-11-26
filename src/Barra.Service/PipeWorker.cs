@@ -1,25 +1,17 @@
 using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
-using System.Text.Json;
 using Barra.Core;
 using Microsoft.Extensions.Hosting;
 
-internal sealed record RuntimeOptions(bool ConsoleMode)
-{
-    public string Pipe => ConsoleMode ? Product.DevelopmentPipe : Product.PipeName;
-    public string StateDirectory => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "state"));
-}
-
-internal sealed class MonitorState
-{
-    private Status? status;
-    public Status? Current => Volatile.Read(ref status);
-    public void Update(Status snapshot) => Volatile.Write(ref status, snapshot);
-}
-
+/// <summary>
+/// Read-only status over a local named pipe. Everything a caller sends is untrusted: a malformed, slow or
+/// disconnected caller costs one bounded exchange and can never stop the service.
+/// </summary>
 internal sealed class PipeWorker(RuntimeOptions options, MonitorState state) : BackgroundService
 {
+    private const int Instances = 4;
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var acl = new PipeSecurity();
@@ -36,31 +28,57 @@ internal sealed class PipeWorker(RuntimeOptions options, MonitorState state) : B
                 PipeAccessRights.ReadData | PipeAccessRights.WriteData | PipeAccessRights.ReadAttributes
                 | PipeAccessRights.ReadPermissions | PipeAccessRights.Synchronize, AccessControlType.Allow));
 
-        using var pipe = NamedPipeServerStreamAcl.Create(options.Pipe, PipeDirection.InOut, 1,
-            PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.FirstPipeInstance,
-            4096, 4096, acl);
+        // The first instance must create the name. If another process already owns it, fail at startup
+        // rather than serve next to a pipe this service does not control.
+        var pipes = new NamedPipeServerStream[Instances];
+        try
+        {
+            for (int i = 0; i < Instances; i++)
+                pipes[i] = NamedPipeServerStreamAcl.Create(options.Pipe, PipeDirection.InOut, Instances,
+                    PipeTransmissionMode.Byte,
+                    PipeOptions.Asynchronous | (i == 0 ? PipeOptions.FirstPipeInstance : PipeOptions.None),
+                    4096, 4096, acl);
+            await Task.WhenAll(pipes.Select(pipe => ServeAsync(pipe, stoppingToken)));
+        }
+        finally
+        {
+            foreach (var pipe in pipes)
+                pipe?.Dispose();
+        }
+    }
+
+    private async Task ServeAsync(NamedPipeServerStream pipe, CancellationToken stoppingToken)
+    {
         while (!stoppingToken.IsCancellationRequested)
         {
-            await pipe.WaitForConnectionAsync(stoppingToken);
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-            deadline.CancelAfter(TimeSpan.FromSeconds(1));
             try
             {
+                await pipe.WaitForConnectionAsync(stoppingToken);
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                deadline.CancelAfter(TimeSpan.FromSeconds(1));
                 var request = await Protocol.ReadAsync<Request>(pipe, 1024, deadline.Token);
-                var snapshot = request is { SchemaVersion: Product.SchemaVersion, Operation: "status" }
-                    && request.RequestId != Guid.Empty ? state.Current : null;
-                var error = snapshot is not null ? null : request.Operation == "status"
-                    ? "Health snapshot unavailable or unsupported schema." : "Unsupported operation.";
+                var supported = request is { SchemaVersion: Product.SchemaVersion, Operation: "status" }
+                    && request.RequestId != Guid.Empty;
+                var snapshot = supported ? state.Current : null;
+                var error = snapshot is not null ? null
+                    : supported ? "Health snapshot is not ready yet." : "Unsupported request.";
                 await Protocol.WriteAsync(pipe, new Reply(Product.SchemaVersion, request.RequestId, snapshot, error), deadline.Token);
                 await pipe.ReadExactlyAsync(new byte[1], deadline.Token);
             }
-            catch (Exception ex) when (ex is IOException or JsonException or OperationCanceledException)
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                // A malformed, disconnected or slow caller cannot stop the service.
+                return;
+            }
+            catch (Exception ex) when (ex is OperationCanceledException || LocalFiles.IsInputFault(ex))
+            {
+                // Bad frame, timeout or dropped connection: drop this caller and keep serving.
+                await Task.Delay(20, CancellationToken.None);
             }
             finally
             {
-                pipe.Disconnect();
+                // Required even after the client vanished, or the instance stays broken and never accepts again.
+                try { pipe.Disconnect(); }
+                catch (Exception ex) when (ex is InvalidOperationException or IOException) { }
             }
         }
     }

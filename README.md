@@ -2,42 +2,77 @@
 
 <img src="docs/assets/barra-logo.png" width="88" alt="0xBΛRRΛ shield">
 
-Offline-first Windows 11 endpoint protection. The .NET service reads Windows security posture and verifies local threat intelligence. The terminal UI shows current status, policy posture, guard counters and recovery state. The CLI generates policy previews.
+An offline file shield for Windows 11. It stops a suspicious file before anyone runs it, using a Windows service and native Windows policy. There is no EDR agent, no kernel driver and no cloud, and it never executes or uploads the file it is judging.
 
-## Try the terminal UI
+## How it protects
 
-Double-click the standalone Windows x64 executable to open the local dashboard. To build the executable with the CLI, service and lab tools embedded, run `./packaging/Publish-Executable.ps1`. The output is `artifacts/win-x64/0xBARRA.exe`. [Usage and extraction](docs/v4/OPERATIONS.md#open-the-standalone-exe)
+| Layer | What it does | Where |
+| --- | --- | --- |
+| File shield | A Windows service watches the folders where files land (Downloads, Desktop, Documents, Temp, Startup). It inspects each new file and moves a suspicious one into an administrator-only quarantine. | [src/Barra.Service](src/Barra.Service/) |
+| Policy hardening | One script applies AppLocker, Defender attack surface reduction and registry policy, so standard users cannot run programs or scripts from user-writable folders at all. Every change has an exact rollback. | [packaging/Harden.ps1](packaging/Harden.ps1) |
+| Signed blocklist | An administrator-signed list of SHA-256 hashes and addresses. A matching file is quarantined, and a matching address can be blocked in Windows Firewall. | [examples](examples/) |
 
-On Windows 11 with the .NET 10 SDK, build and test from the repository root.
+The shield scores a file from evidence it can read without running it:
+
+- a name that hides the real type, such as `invoice.pdf.exe`, right-to-left override characters or padding spaces
+- a Windows program stored under a document or picture extension
+- the Mark of the Web combined with a missing, untrusted or broken signature
+- script and shortcut content that downloads and runs code, hides its window, tampers with Defender or AMSI, or deletes shadow copies
+- packer sections, and placement in a Startup folder
+
+A score of 70 or more is a block-level verdict and 40 or more is suspicious. The profile decides what happens next: Basic only records, Balanced quarantines block-level files, Strict also quarantines suspicious ones. [Policy matrix](docs/POLICY_MATRIX.md)
+
+## Try it without installing anything
+
+The scan command inspects files in place. It moves nothing and needs no service or administrator rights.
+
+```powershell
+dotnet run --project src/Barra.Cli -- scan $env:USERPROFILE\Downloads
+```
+
+To see the service quarantine a file, run the end-to-end check. It uses a temporary folder and an inert text sample, and does not touch your own files or any Windows policy.
+
+```powershell
+./packaging/Verify-Console.ps1
+```
+
+## Build
+
+Windows 11 with the .NET 10 SDK, from the repository root.
 
 ```powershell
 dotnet restore 0xBARRA.sln --locked-mode
+```
+
+```powershell
 dotnet build 0xBARRA.sln --no-restore
+```
+
+```powershell
 dotnet test 0xBARRA.sln --no-build
 ```
 
-Start a development service in one terminal.
+`./packaging/Publish-Executable.ps1` builds one self-contained `artifacts/win-x64/0xBARRA.exe`. Double-clicking it opens the dashboard, and `0xBARRA.exe --extract DIRECTORY` unpacks the service, CLI and administration scripts for installation.
 
-```powershell
-dotnet run --project src/Barra.Service --no-build -- --console
-```
+## Install and operate
 
-Open the UI from a second terminal in the repository root.
+Installation, enforcement and rollback are in the [operations guide](docs/OPERATIONS.md). The service and every policy change are currently gated to a disposable virtual machine, because that is the only place enforcement has been exercised. Read [what is and is not verified](docs/VERIFICATION.md) before relying on it.
 
-```powershell
-dotnet run --project src/Barra.Cli --no-build -- --dev tui
-```
+## Limits you should know
 
-Use number keys or arrows to navigate and `Q` to exit the UI. The development service reads Windows posture without registering a Windows service or applying policies.
+- The shield reacts to a file arriving. It is a user-mode watcher, so a file that is created and launched within the same second can run before it is inspected. Policy hardening closes that gap, because AppLocker decides at launch time.
+- A static verdict can be wrong in both directions. Quarantine is reversible: `0xBARRA quarantine restore` puts a file back and allowlists it.
+- An attacker who is already an administrator can stop the service and change policy. [Threat model](docs/THREAT_MODEL.md)
 
-## Project layout
+## Layout
 
 | Path | Contents |
 | --- | --- |
-| [src](src/) | Windows service, CLI/TUI and shared contracts |
-| [packaging](packaging/) | Windows x64 bundle and lab administration scripts |
-| [examples/barra](examples/barra/) | Feed schema, sample indicators and profiles |
-| [tests/Barra.Tests](tests/Barra.Tests/) | .NET unit tests |
-| [docs](docs/) | Current guides and the CommandShield lab archive |
+| [src/Barra.Core](src/Barra.Core/) | File inspector, quarantine store, signed feed, settings and IPC contracts |
+| [src/Barra.Service](src/Barra.Service/) | Windows service: shield, posture inventory, firewall expiry, status pipe |
+| [src/Barra.Cli](src/Barra.Cli/) | `0xBARRA.exe`: scan, quarantine, status and the terminal dashboard |
+| [packaging](packaging/) | Install, settings, hardening, firewall and publish scripts |
+| [tests/Barra.Tests](tests/Barra.Tests/) | Unit tests and real file-system tests |
+| [docs](docs/) | [Architecture](docs/ARCHITECTURE.md) · [Operations](docs/OPERATIONS.md) · [Threat model](docs/THREAT_MODEL.md) · [Verification](docs/VERIFICATION.md) |
 
-AppLocker is available as an AuditOnly XML preview. The process guard reports aggregate review counters. Native firewall enforcement and rollback still require isolated Windows VM acceptance. [Operations guide](docs/v4/OPERATIONS.md) · [Verification record](docs/v4/VERIFICATION.md)
+This repository previously also held the CommandShield telemetry lab (Elastic, Sysmon, EQL rules). It was removed in version 5.0.0. Its policy rollback code, attack surface reduction rule set and hunting patterns were carried into the shield and the hardening script. The lab itself remains in Git history at commit `aa230dc`.

@@ -5,6 +5,8 @@ using System.Text;
 using System.Text.Json;
 using Barra.Core;
 
+[assembly: System.Runtime.Versioning.SupportedOSPlatform("windows")]
+
 Console.OutputEncoding = Encoding.UTF8;
 bool development = args.Length > 0 && args[0] == "--dev";
 string[] command = development ? args[1..] : args;
@@ -13,8 +15,8 @@ try
 {
     return await RunAsync(command);
 }
-catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException
-    or CryptographicException or JsonException or TimeoutException or OperationCanceledException or InvalidOperationException)
+catch (Exception ex) when (LocalFiles.IsInputFault(ex) || ex is TimeoutException or OperationCanceledException
+    or InvalidOperationException)
 {
     Console.Error.WriteLine(ex.Message);
     return 2;
@@ -34,28 +36,35 @@ async Task<int> RunAsync(string[] input)
             PortableBundle.Extract(directory);
             return 0;
         case [] or ["--help"] or ["help"]:
-            Console.WriteLine("""
-                0xBΛRRΛ · offline Windows protection
+            Console.WriteLine($"""
+                {Product.DisplayName} {Product.Version} · offline Windows file shield
                 Usage: 0xBARRA [--dev] <command>
-                  open [--snapshot]              Dashboard or standalone Windows posture
-                  tui [--snapshot]                Terminal console / single frame
+                  open [--snapshot]              Dashboard, or standalone Windows posture
+                  tui [--snapshot]               Terminal console / single frame
                   status [--json]                Current service snapshot
-                  diagnostics | capabilities     Windows capabilities and service state
-                  privacy status                 Collection and storage settings
+                  scan PATH [--json]             Inspect a file or folder without running anything
+                  shield status                  Shield mode and session counters
+                  shield log [--last N]          Detection journal (administrator)
+                  quarantine list                Held files (administrator)
+                  quarantine restore --id ID     Put a file back and allowlist its hash
+                  quarantine delete --id ID --confirm
+                  diagnostics | capabilities     Windows controls and service state
                   policies list | verify         Read current policy posture
                   policies preview --profile PROFILE [feed options]
                   intel import --file PATH --dry-run [--signature PATH --key PATH]
                   intel list [--active-only]     Verified feed counts
-                  guard status                   Current session review counters
+                  guard status                   Process review counters
                   firewall list --owned          Owned batch and verification state
                   recovery list                  Latest transaction and restore state
+                  privacy status                 What is and is not collected
 
                 Feed options: --file PATH --signature PATH --key PATH (signature and key paired).
-                Native mutation and recovery use elevated lab scripts in packaging.
+                shield log and quarantine accept --state DIRECTORY for a development state folder.
+                scan exits 3 when it flags a file. Policy changes use the elevated scripts in admin.
                 --dev selects the development console's separate pipe.
                 """);
             if (PortableBundle.Included)
-                Console.WriteLine("  --extract DIRECTORY            Export the complete lab bundle to a new directory.");
+                Console.WriteLine("  --extract DIRECTORY            Export the complete bundle to a new directory.");
             return 0;
         case ["tui" or "dashboard"]:
             return await Terminal.RunAsync(FetchAsync);
@@ -64,18 +73,24 @@ async Task<int> RunAsync(string[] input)
             return 0;
         case ["privacy", "status"]:
             Print(new { processEvents = false, processHistory = false, networkTelemetry = false,
-                remoteFeedUpdates = false, processTermination = false, cloudUpload = false });
+                remoteFeedUpdates = false, processTermination = false, cloudUpload = false,
+                fileExecution = false, detectionJournal = "local, administrators only" });
             return 0;
+        case ["scan", var target]: return ShieldCommands.Scan(target, json: false);
+        case ["scan", var target, "--json"]: return ShieldCommands.Scan(target, json: true);
+        case ["shield", "log", .. var flags]: return ShieldCommands.Journal(flags);
+        case ["quarantine", .. var flags]: return ShieldCommands.Quarantine(flags);
         case ["intel", "import", .. var flags]:
             Print(PreviewFeed(flags, true));
             return 0;
-        case ["policies", "preview", .. var flags]: return ShowPreview(flags);
-        case ["policies", "apply", .. var previewFlags] when previewFlags.Contains("--dry-run"): return ShowPreview(previewFlags);
+        case ["policies", "preview", .. var flags]:
+            Print(PreviewFeed(flags, false));
+            return 0;
     }
 
     if (input is not (["status"] or ["status", "--json"] or ["diagnostics"] or ["capabilities"]
         or ["policies", "list" or "verify"] or ["intel", "list"] or ["intel", "list", "--active-only"]
-        or ["guard", "status"] or ["firewall", "list", "--owned"] or ["recovery", "list"]))
+        or ["shield", "status"] or ["guard", "status"] or ["firewall", "list", "--owned"] or ["recovery", "list"]))
         throw new ArgumentException("Unknown command or flags. Run 0xBARRA --help.");
 
     var connection = await FetchAsync();
@@ -92,13 +107,14 @@ async Task<int> RunAsync(string[] input)
     switch (input)
     {
         case ["status"]:
-            Console.WriteLine($"{Product.DisplayName} {snapshot.Version} | {snapshot.Health} | {snapshot.Profile} | {snapshot.Host}");
+            Console.WriteLine($"{Product.DisplayName} {snapshot.Version} | {snapshot.Health} | {snapshot.Profile} | shield {snapshot.Shield.Mode} | {snapshot.Host}");
             break;
         case ["status", "--json"] or ["diagnostics"]: Print(snapshot); break;
         case ["capabilities"] or ["policies", "list"]: Print(snapshot.Controls); break;
         case ["policies", "verify"]: Print(new { snapshot.Controls, snapshot.Firewall }); break;
         case ["intel", "list", "--active-only"]: Print(new { snapshot.Intel.State, snapshot.Intel.Source, snapshot.Intel.Active }); break;
         case ["intel", "list"]: Print(snapshot.Intel); break;
+        case ["shield", "status"]: Print(snapshot.Shield); break;
         case ["guard", "status"]: Print(snapshot.Guard); break;
         case ["firewall", "list", "--owned"]: Print(snapshot.Firewall); break;
         case ["recovery", "list"]: Print(snapshot.Recovery); break;
@@ -126,6 +142,7 @@ async Task<Connection> FetchAsync()
             | PipeAccessRights.Synchronize | PipeAccessRights.ReadPermissions, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification,
             HandleInheritability.None);
         await pipe.ConnectAsync(deadline.Token);
+        // Only the installed service runs as SYSTEM. Any other owner is some other process using the name.
         if (!development && pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier { Value: "S-1-5-18" })
             return new(null, "Endpoint status pipe could not be authenticated.");
         var request = new Request(Product.SchemaVersion, Guid.NewGuid(), "status");
@@ -142,16 +159,10 @@ async Task<Connection> FetchAsync()
     {
         return new(null, "Access to the local service is denied.");
     }
-    catch (Exception ex) when (ex is IOException or JsonException or TimeoutException or OperationCanceledException)
+    catch (Exception ex) when (ex is TimeoutException or OperationCanceledException || LocalFiles.IsInputFault(ex))
     {
         return new(null, "No current response from the local service.");
     }
-}
-
-static int ShowPreview(string[] flags)
-{
-    Print(PreviewFeed(flags, false));
-    return 0;
 }
 
 static object PreviewFeed(string[] flags, bool import)
@@ -173,7 +184,7 @@ static object PreviewFeed(string[] flags, bool import)
 
     options.TryGetValue("--profile", out var profile);
     if (import && !dryRun)
-        throw new ArgumentException("Use --dry-run for CLI import. Stage an approved feed using the lab guide.");
+        throw new ArgumentException("Use --dry-run for CLI import. Stage an approved feed using the operations guide.");
     profile ??= import ? "basic" : throw new ArgumentException("Use --profile basic|balanced|strict.");
     if (!Intelligence.IsProfile(profile))
         throw new ArgumentException("Select basic, balanced or strict.");
@@ -185,7 +196,8 @@ static object PreviewFeed(string[] flags, bool import)
         if (import || signed)
             throw new ArgumentException("Supply --file PATH.");
         return new { profile, state = "preview only", firewall = profile == "basic" ? "review" : "signed reviewed candidates",
-            applicationControl = "inventory only", guard = profile == "basic" ? "disabled" : "optional review" };
+            shield = profile switch { "basic" => "audit only", "balanced" => "quarantine block-level files", _ => "quarantine suspicious files" },
+            applicationControl = "inventory and hardening script", guard = profile == "basic" ? "disabled" : "optional review" };
     }
 
     var payload = LocalFiles.ReadBounded(path, Intelligence.MaxFeedBytes);
@@ -198,10 +210,11 @@ static object PreviewFeed(string[] flags, bool import)
     return Intelligence.Compile(feed, Convert.ToHexStringLower(SHA256.HashData(payload)), profile, signed, now);
 }
 
-static void Print<T>(T value)
+static void Print<T>(T value) => Console.WriteLine(JsonSerializer.Serialize(value, Output.Indented));
+
+internal static class Output
 {
-    var json = new JsonSerializerOptions(Protocol.Json) { WriteIndented = true };
-    Console.WriteLine(JsonSerializer.Serialize(value, json));
+    public static readonly JsonSerializerOptions Indented = new(Protocol.Json) { WriteIndented = true };
 }
 
 internal sealed record Connection(Status? Snapshot, string? Error);

@@ -78,14 +78,26 @@ public sealed class IntelligenceTests
     }
 
     [Fact]
-    public void HashReviewRequiresApprovedNameAndHash()
+    public void ApprovedHashBecomesAFileBlockOutsideBasic()
     {
-        var hash = new string('a', 64);
-        var rule = Example with { Type = "sha256", Value = hash };
-        var plan = Intelligence.Compile(Read(rule with { ImageName = "lab.exe" }), "test", "balanced", true, Now);
-        Assert.Equal("guard-review", Assert.Single(plan.Decisions).Action);
-        Assert.Equal("review", Assert.Single(Intelligence.Compile(Read(rule), "test", "balanced", true, Now).Decisions).Action);
+        var rule = Example with { Type = "sha256", Value = new string('a', 64) };
+        Assert.Equal("file-block", Assert.Single(Intelligence.Compile(Read(rule), "test", "balanced", true, Now).Decisions).Action);
+        Assert.Equal("review", Assert.Single(Intelligence.Compile(Read(rule), "test", "basic", true, Now).Decisions).Action);
+        Assert.Equal("review", Assert.Single(Intelligence.Compile(Read(rule), "test", "strict", false, Now).Decisions).Action);
         Assert.Throws<InvalidDataException>(() => Read(rule with { ImageName = @"..\other.exe" }));
+    }
+
+    [Fact]
+    public void OnlyApprovedConfidentUnexpiredHashesReachTheShield()
+    {
+        var rule = Example with { Type = "sha256" };
+        var feed = Read(
+            rule with { Id = "approved", Value = new string('a', 64) },
+            rule with { Id = "pending", Value = new string('b', 64), ReviewStatus = "pending" },
+            rule with { Id = "unsure", Value = new string('c', 64), Confidence = 89 },
+            rule with { Id = "expired", Value = new string('d', 64), ValidUntil = Now },
+            Example);
+        Assert.Equal([new string('a', 64)], Intelligence.ApprovedHashes(feed, Now));
     }
 
     [Fact]
@@ -96,12 +108,41 @@ public sealed class IntelligenceTests
     }
 
     [Theory]
-    [InlineData("basic", "review-only", 3)]
-    [InlineData("strict", "confirmed-hash-kill", 3)]
-    [InlineData("balanced", "review-only", 1)]
-    [InlineData("missing", "disabled", 4)]
-    public void UnsupportedSettingsFailClosed(string profile, string mode, int seconds) =>
-        Assert.Throws<InvalidDataException>(() => new Settings(1, profile, mode, seconds).Validate());
+    [InlineData(2, "basic", "audit", "review-only", 3)]
+    [InlineData(2, "basic", "enforce", "disabled", 3)]
+    [InlineData(2, "strict", "audit", "confirmed-hash-kill", 3)]
+    [InlineData(2, "strict", "delete", "disabled", 3)]
+    [InlineData(2, "balanced", "audit", "review-only", 1)]
+    [InlineData(2, "missing", "audit", "disabled", 4)]
+    [InlineData(1, "balanced", "audit", "disabled", 3)]
+    public void UnsupportedSettingsFailClosed(int schema, string profile, string shield, string guard, int seconds) =>
+        Assert.Throws<InvalidDataException>(() => new Settings(schema, profile, shield, guard, seconds).Validate());
+
+    [Fact]
+    public void DefaultsObserveWithoutMovingFiles()
+    {
+        Settings.Defaults.Validate();
+        Assert.Equal(("basic", "audit", "disabled"),
+            (Settings.Defaults.Profile, Settings.Defaults.ShieldMode, Settings.Defaults.GuardMode));
+    }
+
+    [Theory]
+    [InlineData("settings.json", "basic", "audit")]
+    [InlineData("profile-balanced.json", "balanced", "enforce")]
+    [InlineData("profile-strict.json", "strict", "enforce")]
+    public void ShippedSettingsExamplesAreValid(string file, string profile, string shield)
+    {
+        var settings = Settings.Read(Path.Combine(Repository.Root, "examples", file));
+        Assert.Equal((profile, shield), (settings.Profile, settings.ShieldMode));
+    }
+
+    [Fact]
+    public void ShippedFeedExampleParsesAndStaysPending()
+    {
+        var payload = File.ReadAllBytes(Path.Combine(Repository.Root, "examples", "local-intel.json"));
+        var feed = Intelligence.Read(payload, new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero));
+        Assert.Equal("review", Assert.Single(Intelligence.Compile(feed, "test", "strict", true, feed.IssuedAt).Decisions).Action);
+    }
 
     private static Feed Read(params Indicator[] items) => Intelligence.Read(Bytes(items), Now);
 

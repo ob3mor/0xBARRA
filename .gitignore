@@ -1,25 +1,27 @@
+# Secrets and private material
 .env
 .env.*
 !.env.example
-infra/local/secrets/
-infra/local/certs/
-infra/local/backups/
 *.key
 *.p12
 *.pfx
 *.pem
+*.sig
 *.evtx
 *.log
-__pycache__/
-.venv/
-.coverage
-tests/evidence/private/
 *.zip
-.DS_Store
-Thumbs.db
+lab-attestation*.json
+
+# Local leftovers from the removed CommandShield lab. Private evidence must never be committed.
+tests/evidence/private/
+.venv/
+__pycache__/
 
 # .NET build and packaging output
 **/bin/
 **/obj/
 TestResults/
 artifacts/
+
+.DS_Store
+Thumbs.db

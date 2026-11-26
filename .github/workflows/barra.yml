@@ -3,10 +3,10 @@ name: 0xBARRA build and console checks
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'tests/Barra.Tests/**', 'packaging/**', '0xBARRA.sln', '.github/workflows/barra.yml']
+    paths: ['src/**', 'tests/**', 'packaging/**', 'examples/**', '0xBARRA.sln', '.github/workflows/barra.yml']
   pull_request:
     branches: [main]
-    paths: ['src/**', 'tests/Barra.Tests/**', 'packaging/**', '0xBARRA.sln', '.github/workflows/barra.yml']
+    paths: ['src/**', 'tests/**', 'packaging/**', 'examples/**', '0xBARRA.sln', '.github/workflows/barra.yml']
   workflow_dispatch:
 
 permissions:
@@ -26,7 +26,17 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet restore 0xBARRA.sln --locked-mode
-      - run: dotnet build 0xBARRA.sln --no-restore
+      - run: dotnet build 0xBARRA.sln --no-restore -warnaserror
       - run: dotnet test 0xBARRA.sln --no-build
-      - shell: powershell
+      - name: Parse administration scripts without running them
+        shell: powershell
+        run: |
+          Get-ChildItem packaging -Recurse -Include *.ps1,*.psm1 | ForEach-Object {
+            $tokens = $null; $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors.Count) { throw "PowerShell syntax failed: $($_.Name)" }
+          }
+      # Runs the service as the runner account against a temporary folder. No service is registered and no policy changes.
+      - name: End-to-end shield check in a temporary folder
+        shell: powershell
         run: ./packaging/Verify-Console.ps1

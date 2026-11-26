@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('Preview','Apply','Restore','Expire')][string]$Action,
+    [Parameter(Mandatory)][ValidateSet('Preview','Apply','Restore')][string]$Action,
     [ValidatePattern('\A[a-f0-9]{64}\z')][string]$ExpectedFeedSha256,
     [Guid]$Snapshot,
     [switch]$ConfirmChange,
@@ -13,13 +13,8 @@ $root = Get-BarraRoot
 $state = Join-Path $root 'state'
 $receiptPath = Join-Path $state 'firewall.json'
 $group = '0xBARRA managed'
-
-if ($Action -eq 'Expire') {
-    if ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -ne 'S-1-5-18' -or
-        $PSScriptRoot -ne (Join-Path $root 'admin')) { throw 'Expiry requires the installed LocalSystem service.' }
-} else {
-    Confirm-BarraLab $ConfirmIsolatedLab $LabAttestation
-}
+# The service removes an expired batch by itself (FirewallInventory.RestoreExpired) under the same lock.
+Confirm-BarraLab $ConfirmIsolatedLab $LabAttestation
 
 function Get-ApprovedPlan {
     $settings = Get-Content -LiteralPath (Join-Path $state 'settings.json') -Raw | ConvertFrom-Json
@@ -89,13 +84,6 @@ try {
             throw 'Unrecognized transaction state.'
         }
     }
-    if ($Action -eq 'Expire') {
-        if ($receipt -and $receipt.state -ceq 'committed' -and
-            ($receipt.rules | Where-Object { [DateTimeOffset]$_.validUntil -le [DateTimeOffset]::UtcNow })) {
-            Remove-OwnedRules $receipt
-        }
-        return
-    }
     if ($Action -eq 'Restore') {
         if (-not $ConfirmChange -or -not $receipt -or $Snapshot -eq [Guid]::Empty -or $Snapshot -ne [Guid]$receipt.id) {
             throw 'Provide the matching snapshot ID and -ConfirmChange.'
@@ -111,14 +99,7 @@ try {
     if ($plan.feedSha256 -cne $ExpectedFeedSha256) { throw 'Feed does not match the reviewed SHA-256.' }
     $entries = @($plan.decisions | Where-Object Action -CEQ 'firewall-candidate')
     if ($entries.Count -notin (1..20)) { throw 'Approve one to twenty eligible targets in the local feed.' }
-    if ((Get-CimInstance Win32_ComputerSystem).PartOfDomain) { throw 'Domain-managed system. No firewall changes made.' }
-    $dsreg = Join-Path ([Environment]::SystemDirectory) 'dsregcmd.exe'
-    $registration = & $dsreg /status | Out-String
-    if ($LASTEXITCODE -ne 0 -or $registration -notmatch '(?m)^\s*AzureAdJoined\s*:\s*NO\s*$' -or
-        $registration -notmatch '(?m)^\s*WorkplaceJoined\s*:\s*NO\s*$' -or
-        (Get-ChildItem -Path 'HKLM:\SOFTWARE\Microsoft\Provisioning\OMADM\Accounts' -ErrorAction SilentlyContinue)) {
-        throw 'Join or device management state is ambiguous.'
-    }
+    Assert-BarraStandalone
     $profiles = @(Get-NetFirewallProfile -PolicyStore ActiveStore)
     if ($profiles.Count -ne 3 -or ($profiles | Where-Object { $_.Enabled -ne 'True' -or $_.AllowLocalFirewallRules -eq 'False' })) {
         throw 'Effective firewall profiles do not allow verified local enforcement.'

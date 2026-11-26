@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "profile": "basic",
+  "shieldMode": "audit",
+  "guardMode": "disabled",
+  "scanIntervalSeconds": 3
+}
