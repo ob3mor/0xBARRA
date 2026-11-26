@@ -23,4 +23,4 @@ Rollback:
 
 - [ ] Acceptance criteria and evidence reviewed by another teammate
 - [ ] Required CI checks pass for this commit
-- [ ] Synthetic checks are distinguished from live endpoint/Elastic proof
+- [ ] Unit and development-console checks are distinguished from installed-service and Windows enforcement proof

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "sourceId": "synthetic-docs",
+  "issuedAt": "2026-11-21T00:00:00Z",
+  "indicators": [
+    {
+      "id": "documentation-ip",
+      "type": "ip",
+      "value": "192.0.2.12",
+      "firstSeen": "2026-11-20T00:00:00Z",
+      "validUntil": "2027-02-01T00:00:00Z",
+      "confidence": 100,
+      "reviewStatus": "pending",
+      "rationale": "Synthetic documentation address; review only.",
+      "imageName": null
+    }
+  ]
+}

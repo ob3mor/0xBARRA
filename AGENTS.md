@@ -1,33 +1,32 @@
-# CommandShield contributor instructions
+# 0xBARRA contributor instructions
 
-Read README.md, docs/ARCHITECTURE.md, docs/WORKFLOW.md, docs/verification.md and the linked task before editing. Verify origin is exactly https://github.com/ob3mor/Threate-WIN-Hunter. Preserve existing work and dependencies. Trello prompts are written in English.
+Read README.md, docs/ARCHITECTURE.md, docs/THREAT_MODEL.md and docs/VERIFICATION.md before editing. Verify origin is exactly https://github.com/ob3mor/Threate-WIN-Hunter. Preserve existing work and dependencies.
 
-## Scope and ownership
+## Collaboration
 
-- Omar: architecture, local infrastructure, integration, repository and CI.
-- Hager: windows/policies/, local GPO, AppLocker and Defender ASR.
-- Rawda: windows/logging/, windows/inspection/, logging/sysmon/, event collection.
-- Arwa: detection/, logging/elastic/ and rule validation.
-- Mariam: tests/, evidence quality, data contracts and investigation playbooks.
+Omar owns architecture, integration, the repository and CI. Use feature/short-topic branches and small reviewable commits. Coordinate shared-file changes in the PR. Do not force push main. Require peer review before marking a task complete. Do not impersonate a reviewer or claim teammate access based on your own login.
 
-Coordinate shared-file changes in the PR. Use feature/cs-NN-owner branches and small reviewable commits. Do not force push main. Initial publication bootstraps an empty repository; subsequent work uses PRs. Require peer review before marking task completion. Do not impersonate a reviewer or claim teammate access based on your own login.
+The CommandShield telemetry lab (Elastic, Sysmon, EQL rules, Python tooling) was removed in 5.0.0. It remains in Git history at commit aa230dc. Do not reintroduce a SIEM, cloud or EDR dependency: the product is offline and uses only a Windows service and native Windows policy.
 
 ## Safety and evidence
 
-Use only disposable isolated Windows lab systems for policy changes. Inspect support and current effective state; export the exact baseline. Audit precedes limited enforcement. Preserve recovery administrator access and demonstrate rollback. Do not apply lab policies on the host workstation. Local prevention must remain functional when Elastic is unavailable. No malware or uncontrolled offensive execution.
+Use only disposable isolated Windows lab systems for policy changes. Inspect support and current effective state, and save the exact baseline before changing anything. Audit precedes enforcement. Preserve recovery administrator access and demonstrate rollback. Do not install the service, apply hardening or create firewall rules on the host workstation. Read-only commands are fine there: `scan`, `Harden.ps1 -Action Preview`, the development console and `Verify-Console.ps1`, which works only inside a temporary folder.
 
-Elastic self-managed Basic only. No trial activation, Wazuh dependency, required Active Directory or paid cloud. Azure is a brief optional demonstration; explicit approval of resource scope and cost must precede provisioning. No cloud provisioning code is included.
+No malware and no uncontrolled offensive execution. Test samples are inert: text with a deceptive name, or a header with no code. Assemble script-pattern samples from fragments at run time so that no source file or build output contains a contiguous live payload.
 
-Never commit secrets, private TLS keys, raw endpoint exports or personal information. Synthetic events must carry commandshield.synthetic=true. Never present synthetic/unit checks as Windows delivery, rule execution or enforcement evidence. Record command, environment, result and NOT RUN checks. No fabricated screenshots, CI results, invitations or sign-offs.
+The service runs as LocalSystem inside folders that standard users control. Any change to how it opens, moves, deletes or restores a file must keep the handle-based checks described in docs/THREAT_MODEL.md and must add a test.
+
+Never commit secrets, private keys, quarantined files, raw endpoint exports or personal information. Never present a unit test or development-console check as evidence of installed-service behaviour or Windows enforcement. Record command, environment, result and NOT RUN checks in docs/VERIFICATION.md. No fabricated screenshots, CI results, invitations or sign-offs.
 
 ## Required checks
 
-Install requirements-dev.txt in an isolated environment. Run:
+Run on Windows 11 with the .NET 10 SDK:
 
 ```text
-python -m unittest discover -s tests -v
-python scripts/validate_samples.py
-python scripts/validate_repository.py
+dotnet restore 0xBARRA.sln --locked-mode
+dotnet build 0xBARRA.sln --no-restore
+dotnet test 0xBARRA.sln --no-build
+./packaging/Verify-Console.ps1
 ```
 
-For infrastructure, also run Docker Compose config and the opt-in local stack smoke check as documented. Never print rendered Compose configurations containing credentials. Include actual check outcomes, task/card links, dependencies, limitations and rollback in the PR. Templates and draft specifications remain labelled until tested.
+The build must stay at zero warnings. When packaging changes, also run `./packaging/Publish-Executable.ps1` and `./packaging/Verify-Executable.ps1`. Include actual check outcomes, limitations and rollback in the PR.
