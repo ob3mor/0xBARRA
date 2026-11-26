@@ -1,11 +1,15 @@
 namespace Barra.Core;
 
 public sealed record FirewallRule(string Name, string Target, DateTimeOffset ValidUntil);
+
+/// <summary>The one owned firewall batch. Written by the elevated script, read back by the service.</summary>
 public sealed record FirewallReceipt(int SchemaVersion, Guid Id, string State, DateTimeOffset ChangedAt, FirewallRule[] Rules)
 {
+    public const string FileName = "firewall.json";
+
     public static FirewallReceipt? Read(string directory)
     {
-        var path = Path.Combine(directory, "firewall.json");
+        var path = Path.Combine(directory, FileName);
         if (!File.Exists(path))
             return null;
         var receipt = Protocol.Parse<FirewallReceipt>(LocalFiles.ReadBounded(path, 16384));

@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 2,
+  "profile": "balanced",
+  "shieldMode": "enforce",
+  "guardMode": "review-only",
+  "scanIntervalSeconds": 3
+}

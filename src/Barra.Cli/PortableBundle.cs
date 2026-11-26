@@ -16,10 +16,11 @@ internal static class PortableBundle
     }
 
     [SupportedOSPlatform("windows")]
-    public static Status ReadPosture() => new("portable dashboard", "read-only", "4.0.0", "standalone",
+    public static Status ReadPosture() => new("portable dashboard", "read-only", Product.Version, "standalone",
         Environment.OSVersion.Version.ToString(), DateTimeOffset.UtcNow, WindowsPosture.Inventory(),
-        new("service required", null, 0, 0), new("service required", 0, 0, 0, null),
-        new("service required", 0, null, "Install the lab service to inspect owned rules."),
+        new("service required", null, 0, 0), new("service required", 0, 0, 0, 0, 0, 0, null),
+        new("service required", 0, 0, 0, null),
+        new("service required", 0, null, "Install the service to inspect owned rules."),
         new("service required", null, null), "Windows posture read directly on this computer.");
 
     public static void Extract(string directory)
@@ -34,7 +35,7 @@ internal static class PortableBundle
         try
         {
             using var zip = typeof(PortableBundle).Assembly.GetManifestResourceStream(Resource)
-                ?? throw new InvalidDataException("The lab bundle is missing.");
+                ?? throw new InvalidDataException("The embedded bundle is missing.");
             ZipFile.ExtractToDirectory(zip, staging.FullName);
             Directory.Move(staging.FullName, target.FullName);
         }

@@ -4,26 +4,6 @@ using System.Text.Json.Serialization;
 
 namespace Barra.Core;
 
-public static class Product
-{
-    public const string DisplayName = "0xBΛRRΛ";
-    public const string ServiceName = "0xBARRASvc";
-    public const string PipeName = "0xBARRA.v1";
-    public const string DevelopmentPipe = "0xBARRA.dev.v1";
-    public const int SchemaVersion = 1;
-}
-
-public sealed record Request(int SchemaVersion, Guid RequestId, string Operation);
-public sealed record Reply(int SchemaVersion, Guid RequestId, Status? Status, string? Error);
-public sealed record Control(string Name, string State, string Detail);
-public sealed record GuardState(string Mode, long Sweeps, long FilesHashed, long Matches, DateTimeOffset? LastSweep);
-public sealed record IntelState(string State, string? Source, int Active, int Expired);
-public sealed record FirewallState(string State, int Owned, int? Effective, string Detail);
-public sealed record RecoveryState(string State, string? Transaction, DateTimeOffset? LastChange);
-public sealed record Status(string Host, string Health, string Version, string Profile, string Windows,
-    DateTimeOffset UpdatedAt, Control[] Controls, IntelState Intel, GuardState Guard,
-    FirewallState Firewall, RecoveryState Recovery, string? Issue);
-
 public static class Protocol
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -83,6 +63,14 @@ public static class Protocol
 
 public static class LocalFiles
 {
+    /// <summary>
+    /// Untrusted or malformed local input. InvalidDataException derives from SystemException, not
+    /// IOException, so every boundary that reads a file, feed or pipe frame filters with this.
+    /// </summary>
+    public static bool IsInputFault(Exception ex) => ex is IOException or InvalidDataException
+        or UnauthorizedAccessException or JsonException or ArgumentException or FormatException
+        or System.Security.Cryptography.CryptographicException;
+
     public static byte[] ReadBounded(string path, int limit)
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
@@ -94,4 +82,25 @@ public static class LocalFiles
             throw new InvalidDataException("File grew while being read.");
         return bytes;
     }
+
+    public static void WriteAtomic(string path, ReadOnlySpan<byte> bytes)
+    {
+        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                file.Write(bytes);
+                file.Flush(true);
+            }
+            File.Move(temporary, path, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    public static void WriteJson<T>(string path, T value) =>
+        WriteAtomic(path, JsonSerializer.SerializeToUtf8Bytes(value, Protocol.Json));
 }

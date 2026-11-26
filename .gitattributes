@@ -1,12 +1,5 @@
 * text=auto
-*.sh text eol=lf
-*.py text eol=lf
-*.yaml text eol=lf
-*.yml text eol=lf
 *.md text eol=lf
-# Preserve original redacted artifact bytes so SHA-256 stays valid on every OS.
-tests/evidence/runs/**/*.json -text whitespace=cr-at-eol
-tests/evidence/runs/**/*.ndjson -text whitespace=cr-at-eol
-tests/evidence/runs/**/*.png -text
-tests/evidence/runs/**/stage-log.txt -text whitespace=cr-at-eol
-tests/evidence/runs/**/*.md -text whitespace=cr-at-eol
+*.yml text eol=lf
+*.png binary
+*.ico binary

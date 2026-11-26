@@ -1,6 +1,0 @@
-{
-  "commandshield-cs17-powershell": ["PS-POS-01"],
-  "commandshield-cs18-cmd": ["CMD-POS-01"],
-  "commandshield-cs19-wmi": ["WMI-POS-01"],
-  "commandshield-cs19-service": ["PSEXEC-SERVICE-POS-01", "PSEXEC-POS-01"]
-}

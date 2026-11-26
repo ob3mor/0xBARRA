@@ -1,16 +1,26 @@
+# Shared helpers for the elevated administration scripts. Dot-source it.
 Set-StrictMode -Version Latest
+Import-Module (Join-Path $PSScriptRoot 'LabSafety.psm1') -Force
 
 function Get-BarraRoot {
     Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFiles)) '0xBARRA'
 }
 
+# Every script that changes the computer goes through this gate: an elevated administrator on a
+# disposable virtual machine with a matching attestation file. See LabSafety.psm1.
 function Confirm-BarraLab([switch]$Confirmation, [string]$Attestation) {
-    $module = Join-Path $PSScriptRoot 'LabSafety.psm1'
-    if (-not (Test-Path -LiteralPath $module)) {
-        $module = Join-Path (Split-Path -Parent $PSScriptRoot) 'windows\policies\LabSafety.psm1'
-    }
-    Import-Module $module -Force
     Assert-DisposableLab -ConfirmIsolatedLab:$Confirmation -LabAttestation $Attestation
+}
+
+# Domain, Entra ID and MDM policy would overwrite or fight local policy. Refuse rather than guess.
+function Assert-BarraStandalone {
+    if ((Get-CimInstance Win32_ComputerSystem).PartOfDomain) { throw 'Domain-managed system. No changes made.' }
+    $registration = & (Join-Path ([Environment]::SystemDirectory) 'dsregcmd.exe') /status | Out-String
+    if ($LASTEXITCODE -ne 0 -or $registration -notmatch '(?m)^\s*AzureAdJoined\s*:\s*NO\s*$' -or
+        $registration -notmatch '(?m)^\s*WorkplaceJoined\s*:\s*NO\s*$' -or
+        (Get-ChildItem -Path 'HKLM:\SOFTWARE\Microsoft\Provisioning\OMADM\Accounts' -ErrorAction SilentlyContinue)) {
+        throw 'Join or device management state is ambiguous. No changes made.'
+    }
 }
 
 function Write-BarraAtomic([string]$Path, [byte[]]$Bytes) {
@@ -27,6 +37,7 @@ function Write-BarraAtomic([string]$Path, [byte[]]$Bytes) {
     }
 }
 
+# One administrative change at a time. The service takes the same lock before it removes expired rules.
 function Open-BarraLock([string]$State) {
     [IO.File]::Open((Join-Path $State 'admin.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
 }
@@ -50,7 +61,6 @@ function Get-BarraInput([string]$Path, [int]$Limit) {
         $stream.Dispose()
     }
 }
-
 
 function Get-BarraIntelDirectory([string]$State) {
     $pointer = Join-Path $State 'intel-current'

@@ -12,23 +12,34 @@ if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
     return 2;
 }
 
-if (args.Length > 1 || (args.Length == 1 && args[0] != "--console"))
+// --console runs under the caller's account on a separate pipe. Without --state it only reads Windows
+// posture. With --state it also runs the shield against DIRECTORY\watch, never against real user folders.
+RuntimeOptions? options = args switch
 {
-    Console.Error.WriteLine("Usage: Barra.Service [--console]");
+    [] => new(false, null),
+    ["--console"] => new(true, null),
+    ["--console", "--state", var directory] when Directory.Exists(directory) => new(true, Path.GetFullPath(directory)),
+    _ => null
+};
+if (options is null)
+{
+    Console.Error.WriteLine("Usage: Barra.Service [--console [--state EXISTING_DIRECTORY]]");
     return 2;
 }
 
-var console = args.Length == 1;
 var builder = Host.CreateApplicationBuilder();
 builder.Logging.ClearProviders();
-builder.Logging.SetMinimumLevel(LogLevel.Error);
-if (console)
+builder.Logging.SetMinimumLevel(LogLevel.Warning);
+if (options.ConsoleMode)
     builder.Logging.AddSimpleConsole();
 else
-    builder.Services.AddWindowsService(options => options.ServiceName = Product.ServiceName);
-builder.Services.AddSingleton(new RuntimeOptions(console));
+    builder.Services.AddWindowsService(service => service.ServiceName = Product.ServiceName);
+builder.Services.AddSingleton(options);
 builder.Services.AddSingleton<MonitorState>();
+builder.Services.AddSingleton<PolicyState>();
+builder.Services.AddSingleton<ShieldCounters>();
 builder.Services.AddHostedService<MonitorWorker>();
+builder.Services.AddHostedService<ShieldWorker>();
 builder.Services.AddHostedService<PipeWorker>();
 await builder.Build().RunAsync();
 return 0;
