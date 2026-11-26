@@ -12,11 +12,6 @@
 *.zip
 lab-attestation*.json
 
-# Local leftovers from the removed CommandShield lab. Private evidence must never be committed.
-tests/evidence/private/
-.venv/
-__pycache__/
-
 # .NET build and packaging output
 **/bin/
 **/obj/

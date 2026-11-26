@@ -85,7 +85,7 @@ public static partial class Intelligence
             { Confidence: < 90 } => ("review", "Confidence below 90"),
             _ when profile == "basic" => ("review", "Basic is preview-only"),
             { Type: "ip" or "cidr", Value: var value } when SafeFirewallTarget(value) =>
-                ("firewall-candidate", "Eligible for explicit lab approval"),
+                ("firewall-candidate", "Eligible for the firewall transaction after explicit approval"),
             { Type: "sha256" } => ("file-block", "Shield quarantines a matching file when enforcing"),
             _ => ("review", "No supported action for this indicator")
         };
@@ -158,5 +158,48 @@ public static partial class Intelligence
             && !(bytes[0] == 192 && bytes[1] == 168)
             && !(bytes[0] == 100 && bytes[1] is >= 64 and <= 127)
             && !(bytes[0] == 198 && bytes[1] is 18 or 19);
+    }
+
+    /// <summary>
+    /// True when a remote address as Windows Firewall reports it covers exactly the approved IPv4 target.
+    /// Windows writes the same rule back in several forms: 203.0.113.7, 203.0.113.7/32,
+    /// 203.0.113.7/255.255.255.255, or the range 203.0.113.7-203.0.113.7 (the form observed on Windows 11).
+    /// Comparing the first and last address avoids depending on which form a given build uses.
+    /// </summary>
+    public static bool SameFirewallTarget(string? reported, string approved) =>
+        TryRange(approved, out var wanted) && TryRange(reported, out var actual) && wanted == actual;
+
+    private static bool TryRange(string? text, out (uint First, uint Last) range)
+    {
+        range = default;
+        if (string.IsNullOrWhiteSpace(text))
+            return false;
+        text = text.Trim();
+        if (text.Split('-') is [var first, var last])
+            return TryAddress(first, out range.First) && TryAddress(last, out range.Last) && range.First <= range.Last;
+
+        var parts = text.Split('/');
+        if (parts.Length > 2 || !TryAddress(parts[0], out var address))
+            return false;
+        uint mask = uint.MaxValue;
+        if (parts.Length == 2)
+        {
+            if (int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var prefix) && prefix is >= 0 and <= 32)
+                mask = prefix == 0 ? 0 : uint.MaxValue << (32 - prefix);
+            else if (!TryAddress(parts[1], out mask) || (~mask & (~mask + 1)) != 0)
+                return false; // not a contiguous netmask
+        }
+        range = (address & mask, address | ~mask);
+        return true;
+    }
+
+    private static bool TryAddress(string text, out uint value)
+    {
+        value = 0;
+        if (!IPAddress.TryParse(text.Trim(), out var address) || address.AddressFamily != AddressFamily.InterNetwork)
+            return false;
+        var bytes = address.GetAddressBytes();
+        value = ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
+        return true;
     }
 }

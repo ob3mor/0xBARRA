@@ -1,17 +1,10 @@
-name: Implementation task
-description: Track a scoped task linked to its Trello card
-title: 'CS-NN: '
+name: Task
+description: A scoped change to 0xBARRA
 body:
-  - type: input
-    id: card
-    attributes:
-      label: Trello card URL
-    validations:
-      required: true
   - type: textarea
     id: acceptance
     attributes:
-      label: Problem, dependencies and acceptance criteria
+      label: Problem and acceptance criteria
     validations:
       required: true
   - type: textarea

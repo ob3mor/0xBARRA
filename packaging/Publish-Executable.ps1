@@ -10,7 +10,7 @@ try {
     $bundle = Join-Path $stage 'bundle'
     & (Join-Path $PSScriptRoot 'Publish.ps1') -OutputDirectory $bundle
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $archive = Join-Path $stage 'lab.zip'
+    $archive = Join-Path $stage 'bundle.zip'
     [IO.Compression.ZipFile]::CreateFromDirectory($bundle, $archive)
     $single = Join-Path $stage 'single'
     & dotnet publish (Join-Path $repo 'src\Barra.Cli') -c Release -r win-x64 --self-contained true -o $single `

@@ -21,7 +21,7 @@ try {
     if (-not $account.Enabled) { throw 'The selected local account must be enabled.' }
     $administrators = Get-LocalGroupMember -SID 'S-1-5-32-544'
     if ($administrators | Where-Object { $_.ObjectClass -eq 'Group' -or $_.SID.Value -eq $LabUserSid }) {
-        throw 'Administrator membership is direct or ambiguous. Select a standard lab account on a standalone VM.'
+        throw 'Administrator membership is direct or ambiguous. Select a standard account on a standalone computer.'
     }
     $native = @(Get-AppLockerFileInformation -Path $inputFile.FullName)
     [xml]$preview = New-AppLockerPolicy -FileInformation $native -RuleType Hash -User $account.SID.Value -Xml
@@ -37,7 +37,7 @@ try {
     $allow = $preview.CreateElement('FilePathRule')
     $allow.SetAttribute('Id',([Guid]::NewGuid().ToString('D')))
     $allow.SetAttribute('Name','Laboratory audit allow control')
-    $allow.SetAttribute('Description','Audit sample for a clean lab; do not merge into an existing allowlist.')
+    $allow.SetAttribute('Description','Audit sample for a clean computer; do not merge into an existing allowlist.')
     $allow.SetAttribute('UserOrGroupSid','S-1-1-0')
     $allow.SetAttribute('Action','Allow')
     $conditions = $preview.CreateElement('Conditions')

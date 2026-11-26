@@ -1,7 +1,7 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param([switch]$ConfirmIsolatedLab, [Parameter(Mandatory)][string]$LabAttestation)
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'Lab.ps1')
+. (Join-Path $PSScriptRoot 'Common.ps1')
 Confirm-BarraLab $ConfirmIsolatedLab $LabAttestation
 
 $root = Get-BarraRoot
@@ -52,13 +52,29 @@ New-Service -Name 0xBARRASvc -DisplayName '0xBARRA File Shield' -BinaryPathName 
 # A protection service that stopped unexpectedly should come back by itself: after 5 s twice, then after 60 s.
 & (Join-Path ([Environment]::SystemDirectory) 'sc.exe') failure 0xBARRASvc reset= 86400 actions= restart/5000/restart/5000/restart/60000 | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Warning 'Service recovery actions could not be set.' }
-Start-Service -Name 0xBARRASvc
-for ($attempt = 0; $attempt -lt 10; $attempt++) {
+# Also restart when the service stops itself with an error, not only when its process is killed.
+& (Join-Path ([Environment]::SystemDirectory) 'sc.exe') failureflag 0xBARRASvc 1 | Out-Null
+
+# Windows gives a service 30 seconds to start. The first launch of freshly copied files is the slow one,
+# because the antivirus scans each runtime file as it is loaded. Measured on a single-CPU VM: over 30 s
+# for the first start, under 8 s for the next. So a start that times out is simply tried again: the files
+# it loaded have been scanned by then. (Reading every file beforehand was tried and was slower overall.)
+$started = $false
+for ($attempt = 1; $attempt -le 3 -and -not $started; $attempt++) {
+    try {
+        Start-Service -Name 0xBARRASvc
+        $started = $true
+    } catch {
+        if ($attempt -eq 3) { throw }
+        Start-Sleep -Seconds 5
+    }
+}
+for ($attempt = 0; $attempt -lt 60; $attempt++) {
     $status = & (Join-Path $root 'cli\0xBARRA.exe') status --json
     if ($LASTEXITCODE -eq 0) {
         $status
         return
     }
-    Start-Sleep -Milliseconds 200
+    Start-Sleep -Milliseconds 500
 }
 throw 'Service registered but status is unavailable. Inspect the service and retain files for recovery.'

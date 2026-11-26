@@ -18,7 +18,12 @@ internal sealed class MonitorState
     public void Update(Status snapshot) => Volatile.Write(ref status, snapshot);
 }
 
-internal sealed record ActivePolicy(Settings Settings, IReadOnlySet<string> BlockedHashes);
+/// <summary>Stamp changes whenever the shield mode, the profile or the set of blocked hashes changes.</summary>
+internal sealed record ActivePolicy(Settings Settings, IReadOnlySet<string> BlockedHashes)
+{
+    public string Stamp { get; } =
+        $"{Settings.ShieldMode}|{Settings.Profile}|{string.Join(',', BlockedHashes.Order(StringComparer.Ordinal))}";
+}
 
 /// <summary>Verified settings and feed hashes, published by the monitor and read by the shield.</summary>
 internal sealed class PolicyState
@@ -33,6 +38,7 @@ internal sealed class ShieldCounters
 {
     private long inspected, flagged, quarantined, skipped, lastDetection;
     private volatile string mode = "starting";
+    private volatile string? problem;
     private volatile int roots, held;
 
     public void Inspected() => Interlocked.Increment(ref inspected);
@@ -46,11 +52,15 @@ internal sealed class ShieldCounters
         Interlocked.Exchange(ref lastDetection, DateTimeOffset.UtcNow.UtcTicks);
     }
 
-    public void Report(string currentMode, int watchedRoots, int heldItems)
+    /// <summary>Something that leaves the shield running but weaker, shown as a degraded status. Null when healthy.</summary>
+    public string? Problem => problem;
+
+    public void Report(string currentMode, int watchedRoots, int heldItems, string? currentProblem)
     {
         mode = currentMode;
         roots = watchedRoots;
         held = heldItems;
+        problem = currentProblem;
     }
 
     public ShieldState Snapshot()

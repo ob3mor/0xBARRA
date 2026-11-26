@@ -5,7 +5,7 @@ using Microsoft.Win32;
 
 internal static class PortableBundle
 {
-    private const string Resource = "Barra.LabBundle.zip";
+    private const string Resource = "Barra.Bundle.zip";
     public static bool Included => typeof(PortableBundle).Assembly.GetManifestResourceInfo(Resource) is not null;
 
     [SupportedOSPlatform("windows")]

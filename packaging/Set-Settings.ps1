@@ -8,7 +8,7 @@ param(
     [Parameter(Mandatory)][string]$LabAttestation
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'Lab.ps1')
+. (Join-Path $PSScriptRoot 'Common.ps1')
 Confirm-BarraLab $ConfirmIsolatedLab $LabAttestation
 if ($Profile -eq 'basic' -and ($GuardMode -ne 'disabled' -or $ShieldMode -eq 'enforce')) {
     throw 'Basic observes only. Use balanced or strict to enforce the shield or review processes.'

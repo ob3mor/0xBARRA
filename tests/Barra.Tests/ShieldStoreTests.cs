@@ -153,6 +153,68 @@ public sealed class ShieldStoreTests : IDisposable
     }
 
     [Fact]
+    public void SameFileArrivingAgainIsQuarantinedAndRecordedAgain()
+    {
+        var context = new ShieldContext("enforce", "strict", None);
+        var first = shield.Process(Drop("invoice.pdf.exe", Text), root, context)!;
+        var second = shield.Process(Drop("invoice.pdf.exe", Text), root, context)!;
+        Assert.NotNull(first.Quarantine);
+        Assert.NotNull(second.Quarantine);
+        Assert.NotEqual(first.Quarantine, second.Quarantine);
+        Assert.Equal(2, store.Journal(10).Count(entry => entry.Action == "quarantine"));
+    }
+
+    [Fact]
+    public void RestoreToAnotherFolderWhenTheOriginalIsGone()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(watch, "extracted")).FullName;
+        var path = Path.Combine(folder, "invoice.pdf.exe");
+        File.WriteAllBytes(path, Text);
+        var id = shield.Process(path, root, new("enforce", "strict", None))!.Quarantine!.Value;
+        Directory.Delete(folder);
+
+        // The original folder is gone, so the plain restore fails and must not leave the hash allowlisted.
+        Assert.ThrowsAny<IOException>(() => store.Restore(id));
+        Assert.Empty(store.Allowed());
+        Assert.Equal(1, store.HeldCount);
+
+        var recovered = Directory.CreateDirectory(Path.Combine(sandbox, "recovered")).FullName;
+        Assert.Equal("restored", store.Restore(id, recovered).State);
+        Assert.Equal(Text, File.ReadAllBytes(Path.Combine(recovered, "invoice.pdf.exe")));
+        Assert.Single(store.Allowed());
+    }
+
+    [Fact]
+    public void DamagedAllowlistDoesNotStopInspection()
+    {
+        var folder = Path.Combine(sandbox, "state", "shield");
+        File.WriteAllText(Path.Combine(folder, "allow.json"), "{ not json");
+        var taken = shield.Process(Drop("invoice.pdf.exe", Text), root, new("enforce", "strict", None))!;
+        Assert.Equal(ShieldAction.Quarantine, taken.Action);
+        Assert.True(store.AllowlistUnreadable);
+
+        store.Restore(taken.Quarantine!.Value);
+        Assert.False(store.AllowlistUnreadable);
+        Assert.Single(store.Allowed());
+    }
+
+    [Fact]
+    public void RecreatedFolderHasADifferentIdentity()
+    {
+        var folder = Path.Combine(sandbox, "Downloads");
+        Directory.CreateDirectory(folder);
+        var before = NativeFiles.DirectoryId(folder);
+        Assert.NotNull(before);
+        Assert.Equal(before, NativeFiles.DirectoryId(folder));
+
+        Directory.Move(folder, folder + "-old");
+        Directory.CreateDirectory(folder);
+        Assert.NotEqual(before, NativeFiles.DirectoryId(folder));
+        Assert.Equal(before, NativeFiles.DirectoryId(folder + "-old"));
+        Assert.Null(NativeFiles.DirectoryId(Path.Combine(sandbox, "missing")));
+    }
+
+    [Fact]
     public void DeleteDropsTheHeldCopyAndKeepsTheReceipt()
     {
         var id = shield.Process(Drop("invoice.pdf.exe", Text), root, new("enforce", "strict", None))!.Quarantine!.Value;

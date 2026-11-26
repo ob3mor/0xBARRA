@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param([switch]$ConfirmIsolatedLab, [Parameter(Mandatory)][string]$LabAttestation)
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'Lab.ps1')
+. (Join-Path $PSScriptRoot 'Common.ps1')
 Confirm-BarraLab $ConfirmIsolatedLab $LabAttestation
 
 $root = Get-BarraRoot
