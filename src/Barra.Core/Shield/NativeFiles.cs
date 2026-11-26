@@ -15,7 +15,7 @@ namespace Barra.Core;
 [SupportedOSPlatform("windows")]
 public static class NativeFiles
 {
-    private const uint GenericRead = 0x80000000, Delete = 0x00010000;
+    private const uint GenericRead = 0x80000000, GenericWrite = 0x40000000, Delete = 0x00010000;
     private const uint OpenReparsePoint = 0x00200000, BackupSemantics = 0x02000000, SequentialScan = 0x08000000;
     private const FileAttributes Unreadable = FileAttributes.Directory | FileAttributes.ReparsePoint | FileAttributes.Offline
         | (FileAttributes)0x00040000 | (FileAttributes)0x00400000; // recall on open, recall on data access
@@ -28,12 +28,29 @@ public static class NativeFiles
             IntPtr.Zero, FileMode.Open, OpenReparsePoint | SequentialScan, IntPtr.Zero);
         if (handle.IsInvalid)
             throw Failure(path);
-        if ((File.GetAttributes(handle) & Unreadable) != 0)
+        try
+        {
+            if ((File.GetAttributes(handle) & Unreadable) != 0)
+                throw new IOException("Not a regular local file.");
+            return handle;
+        }
+        catch
         {
             handle.Dispose();
-            throw new IOException("Not a regular local file.");
+            throw;
         }
-        return handle;
+    }
+
+    /// <summary>
+    /// Volume serial and file index of a directory. A folder that was deleted and recreated, or renamed away
+    /// and replaced, has the same path and a different identity.
+    /// </summary>
+    public static (uint Volume, ulong Index)? DirectoryId(string directory)
+    {
+        using var handle = CreateFile(Extended(Path.GetFullPath(directory)), 0x80, FileShare.ReadWrite | FileShare.Delete,
+            IntPtr.Zero, FileMode.Open, BackupSemantics | OpenReparsePoint, IntPtr.Zero);
+        return !handle.IsInvalid && GetFileInformationByHandle(handle, out var info)
+            ? (info.VolumeSerialNumber, ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow) : null;
     }
 
     public static string FinalPath(SafeFileHandle handle)
@@ -124,19 +141,31 @@ public static class NativeFiles
         if (parent is null)
             throw new IOException("The destination folder is missing or is a link.");
         var expected = Path.Combine(parent, Path.GetFileName(full));
-        var stream = new FileStream(full, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        // CREATE_NEW never overwrites, and the reparse flag stops a dangling link from being followed. The handle
+        // carries delete access so that a failed restore is undone through the handle, never by path.
+        var handle = CreateFile(Extended(full), GenericWrite | Delete, FileShare.None, IntPtr.Zero, FileMode.CreateNew,
+            OpenReparsePoint, IntPtr.Zero);
+        if (handle.IsInvalid)
+            throw Failure(full);
         try
         {
-            if (!string.Equals(FinalPath(stream.SafeFileHandle), expected, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(FinalPath(handle), expected, StringComparison.OrdinalIgnoreCase))
                 throw new IOException("The destination was redirected.");
-            return stream;
+            return new FileStream(handle, FileAccess.Write);
         }
         catch
         {
-            stream.Dispose();
-            File.Delete(full);
+            Discard(handle);
             throw;
         }
+    }
+
+    /// <summary>Removes a file this process just created and closes its handle.</summary>
+    public static void Discard(SafeFileHandle handle)
+    {
+        try { DeleteByHandle(handle); }
+        catch (IOException) { }
+        handle.Dispose();
     }
 
     /// <summary>Mark of the Web zone: 3 is the internet, 4 is restricted sites. Null when the file has none.</summary>
@@ -160,8 +189,20 @@ public static class NativeFiles
         }
     }
 
-    public static void WriteZone(string path, int zone) =>
-        File.WriteAllText(path + ":Zone.Identifier", $"[ZoneTransfer]\r\nZoneId={zone}\r\n", Encoding.ASCII);
+    /// <summary>
+    /// Writes the Mark of the Web. The stream's real location is read back from its handle and checked
+    /// before anything is written, so a swapped parent folder cannot redirect the content.
+    /// </summary>
+    public static void WriteZone(string path, int zone)
+    {
+        var full = Path.GetFullPath(path);
+        using var stream = new FileStream(full + ":Zone.Identifier", FileMode.Create, FileAccess.Write, FileShare.Read);
+        var parent = ResolveDirectory(Path.GetDirectoryName(full)!);
+        var actual = FinalPath(stream.SafeFileHandle);
+        if (parent is null || !actual.StartsWith(Path.Combine(parent, Path.GetFileName(full)), StringComparison.OrdinalIgnoreCase))
+            throw new IOException("The zone stream was redirected.");
+        stream.Write(Encoding.ASCII.GetBytes($"[ZoneTransfer]\r\nZoneId={zone}\r\n"));
+    }
 
     private static string Extended(string path) =>
         path.Length >= 2 && path[1] == ':' && !path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\?\" + path : path;
@@ -180,6 +221,19 @@ public static class NativeFiles
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFile(string name, uint access, FileShare share, IntPtr security,
         FileMode mode, uint flags, IntPtr template);
+
+    // BY_HANDLE_FILE_INFORMATION: FILETIME is two DWORDs, so the native layout has no padding after Attributes.
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    private struct FileInformation
+    {
+        public uint Attributes;
+        public long CreationTime, LastAccessTime, LastWriteTime;
+        public uint VolumeSerialNumber, FileSizeHigh, FileSizeLow, NumberOfLinks, FileIndexHigh, FileIndexLow;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetFileInformationByHandle(SafeFileHandle file, out FileInformation information);
 
     [DllImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern uint GetFinalPathNameByHandle(SafeFileHandle file, [Out] char[] path, uint size, uint flags);

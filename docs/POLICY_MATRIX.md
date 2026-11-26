@@ -44,6 +44,12 @@ Findings add up to a score capped at 100. A score of 70 or more is `block`, 40 o
 
 A trusted signature removes `internet-unsigned` and `packed`. It does not remove a deceptive name. The signed feed wins over the allowlist.
 
+Three rules are deliberately narrow, each because a scan of installed software showed the wider version flagging ordinary files:
+
+- `double-extension` applies only to types that start on a double-click. `Windows.Data.Pdf.dll` is a library name, not a disguise.
+- `download-execute` in a `.js` file requires Windows Script Host objects such as `WScript.Shell` or `ADODB.Stream`. Browser and Node scripts use `XMLHttpRequest` and `.run(` all the time.
+- `bidi-override` covers the embedding, override and isolate controls. The plain left-to-right and right-to-left marks are normal in Arabic and Hebrew file names.
+
 ## Policy hardening
 
 `Harden.ps1` applies native Windows policy. Audit logs what would be blocked. Enforce blocks.

@@ -78,17 +78,25 @@ public sealed class FileShield(ShieldStore store)
             label = "quarantine";
         }
 
-        // A file left in place raises a change event on every write. Record each distinct content once.
+        // A file left in place raises a change event on every write, so record each distinct content once.
+        // A quarantine is always recorded: the same file arriving again is a new event.
         var key = $"{label}|{inspection.Path}|{inspection.Sha256}";
         lock (recorded)
         {
             if (recorded.Count >= 4096)
                 recorded.Clear();
-            if (!recorded.Add(key))
+            if (!recorded.Add(key) && held is null)
                 return inspection with { Action = action };
         }
-        store.Append(new JournalEntry(DateTimeOffset.UtcNow, label, inspection.Path, inspection.Sha256, inspection.Size,
-            inspection.Verdict.Score, inspection.Verdict.Level, [.. inspection.Verdict.Findings.Select(f => f.Code)], held));
+        try
+        {
+            store.Append(new JournalEntry(DateTimeOffset.UtcNow, label, inspection.Path, inspection.Sha256, inspection.Size,
+                inspection.Verdict.Score, inspection.Verdict.Level, [.. inspection.Verdict.Findings.Select(f => f.Code)], held));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The file is already safely held and has a receipt. A journal that cannot be written must not hide that.
+        }
         return inspection with { Action = action, Quarantine = held };
     }
 }

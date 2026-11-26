@@ -46,7 +46,7 @@ async Task<int> RunAsync(string[] input)
                   shield status                  Shield mode and session counters
                   shield log [--last N]          Detection journal (administrator)
                   quarantine list                Held files (administrator)
-                  quarantine restore --id ID     Put a file back and allowlist its hash
+                  quarantine restore --id ID [--to DIR]   Put a file back and allowlist its hash
                   quarantine delete --id ID --confirm
                   diagnostics | capabilities     Windows controls and service state
                   policies list | verify         Read current policy posture

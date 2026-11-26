@@ -21,14 +21,19 @@ A privileged process that moves files out of a folder a user controls is a class
 
 - **Links.** A watched folder that is a junction or symbolic link, or sits behind one, is not watched. Each file is opened without following a link, and its real location is read back from the open handle and must be inside the watched folder. Tested with a real junction.
 - **Swap between check and use.** Quarantine copies, hashes and deletes through one handle that excludes writers. The copy must hash to what was inspected or the operation is abandoned.
-- **Restore.** Restoring creates a new file only: it never overwrites. The destination folder must not be a link, and the created file's real location is verified before any content is written. The held copy must still match its receipt.
+- **Restore.** Restoring creates a new file only: it never overwrites and does not follow a link at the destination. The destination folder must not be a link, and the created file's real location is verified before any content is written. A failed restore is undone through the handle that created the file, and the allowlist entry is withdrawn. The held copy must still match its receipt.
+- **Folder swap.** A user can delete or rename a watched folder and put a new one in its place. The shield compares each folder's identity every 15 seconds and starts watching the replacement.
 - **Parsing.** Reads are bounded: 256 KB of content per file, 512 KB per feed, 64 KB per pipe reply. All script patterns use the linear-time regular expression engine, so a crafted file cannot stall the service.
-- **Resource limits.** At most 4096 pending files, 24 inspections per quarter second, 1000 held items and 256 MB per item. Over-limit work is counted as skipped.
-- **Pipe.** Read-only, one request type, one-second deadline, strict JSON with unknown fields rejected. The client checks that the pipe is owned by SYSTEM before trusting a reply.
+- **Resource limits.** At most 4096 pending files, 24 inspections per quarter second, 1000 held items and 256 MB per item. Work a limit pushes out is counted as skipped and the folder is swept again once the queue drains, so flooding a folder delays inspection but does not cancel it. A full quarantine is reported as a degraded status.
+- **Pipe.** Read-only, one request type, one-second deadline, strict JSON with unknown fields rejected. The client checks that the pipe is owned by SYSTEM before trusting a reply. If another process takes the pipe name first, status is unavailable and the shield keeps running.
+- **Staying up.** An unexpected error in a worker is logged and the worker continues. If the process is killed, Windows restarts it.
+
+One check is weaker than it could be. A watched folder is accepted when no part of its path is a link at the time it is checked, and its real location is then read from a handle. A user who swaps a parent folder for a link in the instant between those two steps could point the shield at another folder. The effect would be that the shield inspects that folder too.
 
 ## What it cannot do
 
-- **It can lose a race.** The shield learns about a file from change notifications and waits about a second for writing to finish. A file launched in that window runs. Enforced AppLocker policy is the control that closes this, because it decides at launch.
+- **It can lose a race.** The shield learns about a file from change notifications and waits about a second for writing to finish. A file launched in that window runs. This was measured on the test VM: a deceptive program started in the same instant it was written ran, and the file was removed one second later. Started three seconds after being written, it was already gone. Enforced AppLocker policy is the control that closes this gap, because it decides at launch.
+- **A running program cannot be taken.** Windows does not allow the file behind a running process to be deleted. The shield retries for about two minutes and then counts the file as skipped.
 - **It reads, it does not understand.** There is no emulation or sandbox. Malware that looks like an ordinary signed or unremarkable program is not flagged unless its hash is in the signed feed. A legitimate tool that matches a pattern is flagged: restore it.
 - **Signatures.** Only embedded signatures are checked, with no revocation check and no network. Catalog-signed files count as unsigned. A stolen but valid certificate counts as trusted.
 - **Coverage.** Watched folders are each profile's Downloads, Desktop, Documents, OneDrive Desktop and Documents, local Temp and Startup, plus the Public folders and common Startup. A file saved elsewhere is not inspected. Cloud placeholder files are skipped rather than downloaded.

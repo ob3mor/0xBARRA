@@ -2,7 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Barra.Core\Barra.Core.csproj" />
     <Compile Include="..\Barra.Service\WindowsPosture.cs" Link="WindowsPosture.cs" />
-    <EmbeddedResource Include="$(BarraBundle)" LogicalName="Barra.LabBundle.zip" Condition="'$(BarraBundle)' != ''" />
+    <EmbeddedResource Include="$(BarraBundle)" LogicalName="Barra.Bundle.zip" Condition="'$(BarraBundle)' != ''" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Spectre.Console" Version="0.54.0" />

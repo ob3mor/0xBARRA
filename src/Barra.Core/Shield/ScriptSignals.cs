@@ -46,6 +46,12 @@ internal static class ScriptSignals
             new("persistence", 20, "Registers a scheduled task or Run key"))
     ];
 
+    // A .js file only runs on a double-click through Windows Script Host, and a host script needs one of these
+    // objects to run a program or write a file. Without them it is browser or Node code, where XMLHttpRequest
+    // and a .run( method are everyday. A bare ActiveXObject is not enough: jQuery creates Microsoft.XMLHTTP.
+    private static readonly Regex ScriptHost = new(
+        @"wscript\.(shell|createobject|arguments|scriptfullname|sleep|quit)|shell\.application|adodb\.stream|scripting\.filesystemobject", Options);
+
     private static readonly Regex Interpreter = new(
         @"\b(powershell|pwsh|cmd|mshta|wscript|cscript|rundll32|regsvr32|certutil|bitsadmin|msiexec|conhost|forfiles)\.exe\b", Options);
     private static readonly Regex UrlTarget = new(@"\burl ?= ?(file:|\\\\|search-ms:|ms-msdt:|javascript:)", Options);
@@ -69,6 +75,8 @@ internal static class ScriptSignals
             if (pattern.IsMatch(text))
                 findings.Add(finding);
 
+        if (extension is ".js" or ".jse" && !ScriptHost.IsMatch(text))
+            return findings;
         var executes = Executor.IsMatch(text);
         if (Downloader.IsMatch(text))
             findings.Add(executes
@@ -87,8 +95,10 @@ internal static class ScriptSignals
     internal static string Normalize(ReadOnlySpan<byte> head, bool binary)
     {
         string raw;
+        // Dropping NUL bytes turns UTF-16 text into readable ASCII whether it starts on an even or an odd offset.
+        // A shortcut's argument string follows variable-length blocks, so its alignment is not predictable.
         if (binary)
-            raw = Encoding.Latin1.GetString(head) + " " + Encoding.Unicode.GetString(head[..(head.Length & ~1)]);
+            raw = Encoding.Latin1.GetString(head).Replace("\0", "") + " " + Encoding.Unicode.GetString(head[..(head.Length & ~1)]);
         else if (head.StartsWith(new byte[] { 0xFF, 0xFE }))
             raw = Encoding.Unicode.GetString(head[2..]);
         else if (head.StartsWith(new byte[] { 0xFE, 0xFF }))

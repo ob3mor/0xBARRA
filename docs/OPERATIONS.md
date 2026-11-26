@@ -48,6 +48,8 @@ C:\Lab\Barra\admin\Install.ps1 -ConfirmIsolatedLab -LabAttestation C:\private\la
 
 The service `0xBARRASvc` runs as LocalSystem, starts automatically and restarts itself after a failure. It starts in Basic with the shield in `audit`: it records what it would quarantine and moves nothing.
 
+The first start after installing is the slow one, because the antivirus scans each newly copied runtime file as it loads. The installer reads the files once beforehand and retries a start that times out, so on a slow computer the install step can take a minute or two.
+
 ## Turn the shield on
 
 1. Leave it in audit for a while and read what it flagged.
@@ -83,6 +85,8 @@ Run these from an elevated terminal.
 ```
 
 Restore puts the file back at its original path, keeps its Mark of the Web, and allowlists its SHA-256 so the shield leaves that exact file alone from then on. It refuses to overwrite a file that now exists at that path. A hash in the signed feed overrides the allowlist: remove the indicator first.
+
+If the original folder no longer exists, for example a temporary extraction folder, add `--to DIRECTORY` to restore the file into another folder under its original name.
 
 `quarantine delete --id ID --confirm` permanently removes the held copy and keeps the receipt.
 
@@ -142,4 +146,5 @@ Restore the firewall batch first, then run `Remove.ps1`. It unregisters the serv
 | Health `degraded` | Settings or feed failed verification, or the firewall batch drifted. `status --json` has the reason in `issue` |
 | Shield `Skipped` keeps rising | Files stayed locked, the queue overflowed during heavy file activity, or quarantine is full |
 | `Watched folders` is lower than expected | A folder does not exist, or it is a link and was refused |
+| `Harden.ps1` reports that the policy converter did not finish | Windows was still compiling the AppLocker policy after three minutes. The script has already rolled back. Run it again |
 | A restored file is taken again | Its hash is in the signed feed |

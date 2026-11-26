@@ -81,7 +81,7 @@ internal static class ShieldCommands
         if (flags is not [var action and ("list" or "restore" or "delete"), .. var rest])
             throw new ArgumentException("Use quarantine list, restore --id ID or delete --id ID --confirm.");
         bool confirmed = rest.Contains("--confirm");
-        var options = Options([.. rest.Where(flag => flag != "--confirm")], "--id", "--state");
+        var options = Options([.. rest.Where(flag => flag != "--confirm")], "--id", "--state", "--to");
         var store = Store(options);
         if (action == "list")
         {
@@ -93,7 +93,10 @@ internal static class ShieldCommands
             throw new ArgumentException("Supply --id with an identifier from quarantine list.");
         if (action == "delete" && !confirmed)
             throw new ArgumentException("Deleting a held file is permanent. Add --confirm.");
-        Print(action == "restore" ? store.Restore(id) : store.Delete(id));
+        options.TryGetValue("--to", out var folder);
+        if (folder is not null && action != "restore")
+            throw new ArgumentException("--to applies to restore only.");
+        Print(action == "restore" ? store.Restore(id, folder) : store.Delete(id));
         return 0;
     }
 

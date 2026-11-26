@@ -25,7 +25,7 @@ param(
     [string]$LabAttestation
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'Lab.ps1')
+. (Join-Path $PSScriptRoot 'Common.ps1')
 if ($PSVersionTable.PSEdition -ne 'Desktop') { throw 'Use Windows PowerShell 5.1.' }
 
 $ownedPrefix = '0xBARRA '
@@ -186,7 +186,8 @@ function Invoke-PolicyConversion {
         Where-Object { $_.TaskName -match 'PolicyConverter' -and $_.State -ne 'Disabled' } | Select-Object -First 1
     if ($null -eq $task) { return }
     Start-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath
-    $deadline = (Get-Date).AddSeconds(30)
+    # Usually a few seconds. On a slow single-CPU machine it has taken more than 30.
+    $deadline = (Get-Date).AddSeconds(180)
     do {
         Start-Sleep -Seconds 1
         $state = (Get-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath).State
@@ -261,7 +262,7 @@ if ($Action -eq 'Preview') {
     if ($null -eq $asrState) { $defender = 'not readable or not active: ASR rules would be skipped' }
     $lockerNote = switch ($appLocker.State) {
         'empty' { "would install 0xBARRA rules in $Mode mode" }
-        'owned' { "would switch 0xBARRA rules to $Mode mode" }
+        'owned' { '0xBARRA rules are already installed and would be left untouched: restore the earlier snapshot first' }
         'foreign' { 'existing local rules found: AppLocker would be left untouched' }
         default { 'not readable from this session (needs elevation): decided at Apply' }
     }
@@ -340,9 +341,14 @@ try {
     $saved = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json
     try {
         foreach ($item in ($registryPlan | Where-Object { $_.Change })) {
-            New-Item -Path $item.Path -Force | Out-Null
+            # Never New-Item -Force on a key that exists: the registry provider deletes the key and everything in it first.
+            if (-not (Test-Path -LiteralPath $item.Path)) { New-Item -Path $item.Path -Force | Out-Null }
             New-ItemProperty -Path $item.Path -Name $item.Name -Value $item.Value -PropertyType $item.Kind -Force | Out-Null
             if ((Save-RegistryValue -Path $item.Path -Name $item.Name).Value -ne $item.Value) { throw "Registry value $($item.Name) was not applied." }
+        }
+        # Read every value back once all are written, so a later write that disturbed an earlier one is caught.
+        foreach ($item in ($registryPlan | Where-Object { $_.Change })) {
+            if ((Save-RegistryValue -Path $item.Path -Name $item.Name).Value -ne $item.Value) { throw "Registry value $($item.Name) did not persist." }
         }
         foreach ($rule in ($asrPlan | Where-Object { $_.Change })) { Set-AsrRule $rule.Id $rule.Target }
         if ($lockerChanges) {

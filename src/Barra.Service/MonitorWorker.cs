@@ -19,8 +19,28 @@ internal sealed class MonitorWorker(RuntimeOptions options, MonitorState state, 
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        await Task.Yield(); // see ShieldWorker: nothing may run inside service start
         var settings = Settings.Defaults;
+        string? lastFault = null;
         while (!stoppingToken.IsCancellationRequested)
+        {
+            // An unhandled exception in a hosted service stops the whole process, shield included. One bad
+            // cycle is logged and the next one runs.
+            try
+            {
+                settings = await CycleAsync(settings, stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                if (ex.GetType().Name != lastFault)
+                    logger.LogError("The monitor hit an unexpected {Fault} and continued.", lastFault = ex.GetType().Name);
+            }
+            await Task.Delay(TimeSpan.FromSeconds(settings.ScanIntervalSeconds), stoppingToken);
+        }
+    }
+
+    private async Task<Settings> CycleAsync(Settings settings, CancellationToken stoppingToken)
+    {
         {
             var now = DateTimeOffset.UtcNow;
             var intel = new IntelState("not configured", null, 0, 0);
@@ -77,6 +97,8 @@ internal sealed class MonitorWorker(RuntimeOptions options, MonitorState state, 
             }
 
             policy.Update(new ActivePolicy(settings, blocked));
+            if (shield.Problem is { } problem)
+                issues.Add(problem);
             var issue = issues.Count == 0 ? null : string.Join(" ", issues);
             if (issue is not null && issue != lastIssue)
                 logger.LogError("{Issue}", issue);
@@ -87,7 +109,7 @@ internal sealed class MonitorWorker(RuntimeOptions options, MonitorState state, 
                 degraded ? "degraded" : "online", Product.Version, settings.Profile,
                 Environment.OSVersion.Version.ToString(), now, WindowsPosture.Inventory(), intel,
                 shield.Snapshot(), guard, firewall, recovery, issue));
-            await Task.Delay(TimeSpan.FromSeconds(settings.ScanIntervalSeconds), stoppingToken);
+            return settings;
         }
     }
 
@@ -103,7 +125,7 @@ internal sealed class MonitorWorker(RuntimeOptions options, MonitorState state, 
             FirewallInventory.RestoreExpired(directory, now);
             return FirewallInventory.Read(directory, DateTimeOffset.UtcNow);
         }
-        catch (Exception ex) when (LocalFiles.IsInputFault(ex) || ex is System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (ex is not OperationCanceledException) // COM and binder failures included
         {
             issues.Add("Firewall transaction state could not be verified. Check the protected state directory.");
             return (new("unavailable", 0, null, "Transaction state unreadable"), new("unknown", null, null));

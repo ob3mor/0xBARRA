@@ -147,5 +147,5 @@ public sealed class IntelligenceTests
     private static Feed Read(params Indicator[] items) => Intelligence.Read(Bytes(items), Now);
 
     private static byte[] Bytes(params Indicator[] items) =>
-        JsonSerializer.SerializeToUtf8Bytes(new Feed(1, "synthetic-lab", Now.AddDays(-1), items), Protocol.Json);
+        JsonSerializer.SerializeToUtf8Bytes(new Feed(1, "synthetic-feed", Now.AddDays(-1), items), Protocol.Json);
 }

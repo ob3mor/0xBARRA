@@ -8,7 +8,7 @@ param(
     [string]$LabAttestation
 )
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'Lab.ps1')
+. (Join-Path $PSScriptRoot 'Common.ps1')
 $root = Get-BarraRoot
 $state = Join-Path $root 'state'
 $receiptPath = Join-Path $state 'firewall.json'

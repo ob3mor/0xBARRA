@@ -38,9 +38,13 @@ public sealed class ShieldStore
         allowPath = Path.Combine(root, "allow.json");
         journalPath = Path.Combine(root, "journal.jsonl");
         Directory.CreateDirectory(quarantine);
+        RemoveOrphans();
     }
 
     public int HeldCount => Directory.EnumerateFiles(quarantine, "*.bin").Count();
+
+    /// <summary>True when allow.json exists but cannot be read. The shield then runs with an empty allowlist.</summary>
+    public bool AllowlistUnreadable { get; private set; }
 
     public IReadOnlySet<string> Allowed()
     {
@@ -56,7 +60,8 @@ public sealed class ShieldStore
         }
     }
 
-    public void Allow(string sha256)
+    /// <summary>Adds a hash. Returns false when it was already listed.</summary>
+    public bool Allow(string sha256)
     {
         if (sha256.Length != 64 || !sha256.All(char.IsAsciiHexDigitLower))
             throw new ArgumentException("Expected a lower-case SHA-256.");
@@ -64,9 +69,32 @@ public sealed class ShieldStore
         {
             var list = File.Exists(allowPath) ? ReadAllowList().ToList() : [];
             if (list.Contains(sha256))
-                return;
+                return false;
             list.Add(sha256);
             LocalFiles.WriteJson(allowPath, new AllowList(1, [.. list.TakeLast(MaxAllowed)]));
+            AllowlistUnreadable = false;
+            return true;
+        }
+    }
+
+    private void Disallow(string sha256)
+    {
+        var list = ReadAllowList();
+        if (list.Remove(sha256))
+            LocalFiles.WriteJson(allowPath, new AllowList(1, [.. list]));
+    }
+
+    /// <summary>A copy without a receipt is what an interrupted capture leaves behind. Its original was never deleted.</summary>
+    private void RemoveOrphans()
+    {
+        try
+        {
+            foreach (var blob in Directory.EnumerateFiles(quarantine, "*.bin"))
+                if (!File.Exists(Path.ChangeExtension(blob, ".json")) && File.GetLastWriteTimeUtc(blob) < DateTime.UtcNow.AddMinutes(-5))
+                    File.Delete(blob);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
         }
     }
 
@@ -118,34 +146,43 @@ public sealed class ShieldStore
         .Select(TryRead).OfType<QuarantineReceipt>().OrderByDescending(r => r.QuarantinedAt)];
 
     /// <summary>
-    /// Puts a held file back and allowlists its hash first, so the running shield does not take it again.
-    /// A hash in the signed feed still wins: remove the indicator before restoring such a file.
+    /// Puts a held file back, at its original path or in <paramref name="directory"/> when the original
+    /// folder is gone. Its hash is allowlisted first, so the running shield does not take it again, and the
+    /// allowlist entry is withdrawn if the restore fails. A hash in the signed feed still wins.
     /// </summary>
-    public QuarantineReceipt Restore(Guid id)
+    public QuarantineReceipt Restore(Guid id, string? directory = null)
     {
         lock (gate)
         {
             var receipt = Held(id);
+            var destination = directory is null ? receipt.OriginalPath
+                : Path.Combine(Path.GetFullPath(directory), Path.GetFileName(receipt.OriginalPath));
             using (var source = new FileStream(BlobPath(id), FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 if (Convert.ToHexStringLower(SHA256.HashData(source)) != receipt.Sha256)
                     throw new InvalidDataException("The quarantined copy does not match its receipt.");
                 source.Position = 0;
-                Allow(receipt.Sha256);
-                using var target = NativeFiles.CreateVerified(receipt.OriginalPath);
+                var added = Allow(receipt.Sha256);
+                FileStream? target = null;
                 try
                 {
+                    target = NativeFiles.CreateVerified(destination);
                     source.CopyTo(target);
+                    target.Flush(true);
+                    target.Dispose();
                 }
                 catch
                 {
-                    target.Dispose();
-                    File.Delete(receipt.OriginalPath);
+                    // Undo through the handle that created the file, never by path.
+                    if (target is not null)
+                        NativeFiles.Discard(target.SafeFileHandle);
+                    if (added)
+                        Disallow(receipt.Sha256);
                     throw;
                 }
             }
             if (receipt.ZoneId is { } zone)
-                try { NativeFiles.WriteZone(receipt.OriginalPath, zone); }
+                try { NativeFiles.WriteZone(destination, zone); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException) { }
             return Resolve(receipt, "restored");
         }
@@ -201,13 +238,26 @@ public sealed class ShieldStore
         return resolved;
     }
 
+    /// <summary>
+    /// A damaged allowlist must not stop inspection, so it reads as empty: files it used to exempt are
+    /// treated like any other until an administrator restores them again.
+    /// </summary>
     private HashSet<string> ReadAllowList()
     {
-        var list = Protocol.Parse<AllowList>(LocalFiles.ReadBounded(allowPath, 512 * 1024));
-        if (list.SchemaVersion != 1 || list.Sha256 is null || list.Sha256.Length > MaxAllowed
-            || list.Sha256.Any(v => v is not { Length: 64 } || !v.All(char.IsAsciiHexDigitLower)))
-            throw new InvalidDataException("Invalid shield allowlist.");
-        return list.Sha256.ToHashSet(StringComparer.Ordinal);
+        try
+        {
+            var list = Protocol.Parse<AllowList>(LocalFiles.ReadBounded(allowPath, 512 * 1024));
+            if (list.SchemaVersion != 1 || list.Sha256 is null || list.Sha256.Length > MaxAllowed
+                || list.Sha256.Any(v => v is not { Length: 64 } || !v.All(char.IsAsciiHexDigitLower)))
+                throw new InvalidDataException("Invalid shield allowlist.");
+            AllowlistUnreadable = false;
+            return list.Sha256.ToHashSet(StringComparer.Ordinal);
+        }
+        catch (Exception ex) when (LocalFiles.IsInputFault(ex))
+        {
+            AllowlistUnreadable = true;
+            return [];
+        }
     }
 
     private static QuarantineReceipt? TryRead(string path)

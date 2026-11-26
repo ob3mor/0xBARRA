@@ -8,7 +8,9 @@ function Get-BarraRoot {
 
 # Every script that changes the computer goes through this gate: an elevated administrator on a
 # disposable virtual machine with a matching attestation file. See LabSafety.psm1.
-function Confirm-BarraLab([switch]$Confirmation, [string]$Attestation) {
+# $Confirmation is a [bool], not a [switch]: callers pass both values by position, and PowerShell never
+# binds a switch parameter by position, so a switch here silently stayed false and every script refused.
+function Confirm-BarraLab([bool]$Confirmation, [string]$Attestation) {
     Assert-DisposableLab -ConfirmIsolatedLab:$Confirmation -LabAttestation $Attestation
 }
 
@@ -28,7 +30,9 @@ function Write-BarraAtomic([string]$Path, [byte[]]$Bytes) {
     try {
         [IO.File]::WriteAllBytes($temporary, $Bytes)
         if ([IO.File]::Exists($Path)) {
-            [IO.File]::Replace($temporary, $Path, $null)
+            # PowerShell turns $null into an empty string for a .NET string parameter, and File.Replace rejects
+            # an empty backup path. NullString passes a real null, meaning "keep no backup".
+            [IO.File]::Replace($temporary, $Path, [NullString]::Value)
         } else {
             [IO.File]::Move($temporary, $Path)
         }

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Runtime.InteropServices;
 using Barra.Core;
 
@@ -20,7 +19,7 @@ internal static class FirewallInventory
         if (receipt.State == "restored")
             return (new("restored", 0, 0, "Owned transaction rolled back"), recovery);
         if (receipt.State == "pending")
-            return (new("interrupted", receipt.Rules.Length, null, "Run lab recovery for the pending transaction"), recovery);
+            return (new("interrupted", receipt.Rules.Length, null, "Interrupted. Run Firewall.ps1 -Action Restore for this transaction"), recovery);
         if (receipt.Rules.Any(rule => rule.ValidUntil <= now))
             return (new("expired", receipt.Rules.Length, null, "An approved indicator expired. The batch is being removed."), recovery);
 
@@ -90,9 +89,9 @@ internal static class FirewallInventory
             string target = actual.RemoteAddresses;
             return (string)actual.Grouping == Product.FirewallGroup && (string)actual.Description == receipt.Id.ToString("D")
                 && (bool)actual.Enabled && (int)actual.Direction == 2 && (int)actual.Action == 0
-                && EquivalentTarget(target, rule.Target) ? actual : null;
+                && Intelligence.SameFirewallTarget(target, rule.Target) ? actual : null;
         }
-        catch (COMException ex) when (ex.HResult == NotFound)
+        catch (Exception ex) when (ex.HResult == NotFound) // surfaces as FileNotFoundException, not COMException
         {
             return null;
         }
@@ -104,19 +103,9 @@ internal static class FirewallInventory
         {
             return ((dynamic)rules).Item(name) is not null;
         }
-        catch (COMException ex) when (ex.HResult == NotFound)
+        catch (Exception ex) when (ex.HResult == NotFound) // surfaces as FileNotFoundException, not COMException
         {
             return false;
         }
-    }
-
-    private static bool EquivalentTarget(string actual, string expected)
-    {
-        if (actual == expected)
-            return true;
-        var parts = expected.Split('/');
-        int prefix = parts.Length == 2 ? int.Parse(parts[1], CultureInfo.InvariantCulture) : 32;
-        var mask = new System.Net.IPAddress([255, 255, 255, (byte)(255 << (32 - prefix))]);
-        return actual == $"{parts[0]}/{mask}" || (prefix == 32 && actual == parts[0] + "/32");
     }
 }

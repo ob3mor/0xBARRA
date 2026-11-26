@@ -4,7 +4,7 @@ Read README.md, docs/ARCHITECTURE.md, docs/THREAT_MODEL.md and docs/VERIFICATION
 
 ## Collaboration
 
-Omar owns architecture, integration, the repository and CI. Use feature/cs-NN-owner branches and small reviewable commits. Coordinate shared-file changes in the PR. Do not force push main. Require peer review before marking a task complete. Do not impersonate a reviewer or claim teammate access based on your own login.
+Omar owns architecture, integration, the repository and CI. Use feature/short-topic branches and small reviewable commits. Coordinate shared-file changes in the PR. Do not force push main. Require peer review before marking a task complete. Do not impersonate a reviewer or claim teammate access based on your own login.
 
 The CommandShield telemetry lab (Elastic, Sysmon, EQL rules, Python tooling) was removed in 5.0.0. It remains in Git history at commit aa230dc. Do not reintroduce a SIEM, cloud or EDR dependency: the product is offline and uses only a Windows service and native Windows policy.
 

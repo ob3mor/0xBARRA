@@ -36,7 +36,8 @@ function Save-RegistryValue {
 function Restore-RegistryValue {
     param($Baseline)
     if ($Baseline.Present) {
-        New-Item -Path $Baseline.Path -Force | Out-Null
+        # Never New-Item -Force on a key that exists: the registry provider deletes the key and everything in it first.
+        if (-not (Test-Path -LiteralPath $Baseline.Path)) { New-Item -Path $Baseline.Path -Force | Out-Null }
         New-ItemProperty -Path $Baseline.Path -Name $Baseline.Name -Value $Baseline.Value -PropertyType $Baseline.Kind -Force | Out-Null
     } else {
         Remove-ItemProperty -LiteralPath $Baseline.Path -Name $Baseline.Name -ErrorAction SilentlyContinue

@@ -63,6 +63,14 @@ public static class FileInspector
         ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".mp3", ".mp4", ".avi", ".mkv", ".zip", ".rar", ".7z"
     }.ToFrozenSet(StringComparer.Ordinal);
 
+    // Types that start on a double-click. A lure name only matters for these: Windows.Data.Pdf.dll and
+    // FormatHandlers.Docx.dll are ordinary library names, not disguises.
+    private static readonly FrozenSet<string> Launchable = new[]
+    {
+        ".exe", ".scr", ".com", ".pif", ".cpl", ".jar", ".chm", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse",
+        ".wsf", ".wsh", ".hta", ".lnk", ".url", ".msi", ".msix", ".appx", ".appinstaller", ".iso", ".img", ".vhd", ".vhdx"
+    }.ToFrozenSet(StringComparer.Ordinal);
+
     private static readonly string[] Packers =
         ["UPX0", "UPX1", ".aspack", ".adata", ".themida", ".vmp0", ".vmp1", ".MPRESS1", ".petite", ".nsp0", ".enigma1"];
 
@@ -131,7 +139,9 @@ public static class FileInspector
 
     private static void NameFindings(string name, string extension, FileKind kind, List<Finding> findings)
     {
-        if (name.Any(c => c is >= '‪' and <= '‮' or >= '⁦' and <= '⁩' or '‎' or '‏'))
+        // Only the embedding, override and isolate controls can reorder a name. The plain left-to-right and
+        // right-to-left marks are ordinary in Arabic and Hebrew file names and are not evidence.
+        if (name.Any(c => c is >= '‪' and <= '‮' or >= '⁦' and <= '⁩'))
             findings.Add(new("bidi-override", 70, "Name uses text-direction characters to hide its extension"));
 
         var stem = name.AsSpan().TrimEnd(" .");
@@ -140,7 +150,7 @@ public static class FileInspector
             findings.Add(new("padded-extension", 60, "Name pads spaces in front of its real extension"));
 
         var inner = Extension(stem.TrimEnd().ToString());
-        if (Decoys.Contains(inner))
+        if (Decoys.Contains(inner) && Launchable.Contains(extension))
             findings.Add(new("double-extension", kind == FileKind.Shortcut ? 30 : 60,
                 $"Name ends in {inner}{extension}"));
     }
