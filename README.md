@@ -1,122 +1,161 @@
-# 0xBΛRRΛ
+<p align="center">
+  <img src="docs/assets/barra-logo.png" width="110" alt="0xBΛRRΛ shield">
+</p>
 
-<img src="docs/assets/barra-logo.png" width="88" alt="0xBΛRRΛ shield">
+<h1 align="center">0xBΛRRΛ</h1>
 
-An offline file shield for Windows 11. It takes a suspicious file away before anyone runs it, and it can stop unknown programs from starting at all. It uses a Windows service and native Windows policy: no EDR agent, no kernel driver, no cloud. The file being judged is never executed or uploaded.
+<p align="center">
+  <b>An offline file shield for Windows 11.</b><br>
+  It removes a suspicious file before anyone runs it, and can stop unknown programs from starting at all.<br>
+  A Windows service and native Windows policy. No EDR agent, no kernel driver, no cloud.
+</p>
 
-## Two layers
+---
 
-| Layer | What it does | How |
+## What it is
+
+Most infections on a Windows PC start the same way: a file lands in Downloads, on the Desktop or in Temp, and someone double-clicks it. 0xBΛRRΛ works at that point, with two independent layers.
+
+```mermaid
+flowchart LR
+    A[File arrives<br>Downloads · Desktop · Temp · Startup] --> B{File shield<br>Windows service}
+    B -->|looks fine| C[Left in place]
+    B -->|suspicious| D[Quarantine<br>administrators only]
+    D -->|admin restores| C
+    C --> E{User runs it}
+    E -->|policy hardening on| F[AppLocker and Defender ASR<br>block unknown programs]
+    E -->|hardening off| G[Runs]
+```
+
+| | File shield | Policy hardening |
 | --- | --- | --- |
-| **File shield** | Watches the folders where files land: every user's Downloads, Desktop, Documents, Temp and Startup. A suspicious new file is moved to a quarantine only administrators can open, one to three seconds after it arrives. | The `0xBARRASvc` Windows service, running as LocalSystem |
-| **Policy hardening** | Standard users can run programs, installers and scripts only from Windows, Program Files or a Microsoft-signed publisher. Nothing in Downloads, Desktop, Temp or AppData starts. Also turns on nine Defender attack surface reduction rules, SmartScreen blocking, and turns off AutoRun and Windows Script Host. | `Harden.ps1`, using AppLocker, Defender and registry policy, with an exact rollback |
+| **What** | Inspects each new file and quarantines the suspicious ones | Stops standard users running anything from user-writable folders |
+| **When** | One to three seconds after the file arrives | At the moment of launch |
+| **How** | `0xBARRASvc`, a Windows service running as LocalSystem | `Harden.ps1`: AppLocker, nine Defender ASR rules, SmartScreen, AutoRun and Script Host policy |
+| **Style** | Selective: takes what looks wrong | Strict: only Windows, Program Files and Microsoft-signed programs run |
+| **Undo** | `quarantine restore` puts the file back | `Harden.ps1 -Action Restore` puts every setting back exactly |
 
-The shield is the fast, selective layer: it removes what looks wrong. Hardening is the strict layer: it blocks at the moment of launch, so it also covers the second or so before the shield has inspected a new file. Each works without the other.
+The file being judged is never executed, emulated or uploaded. Nothing leaves the computer.
 
-## What the shield looks for
+## What the shield catches
 
-It scores a file from evidence it can read without running it.
+It reads a file's name, its first bytes, its download mark and its signature, and adds up the evidence.
 
-- **A name that hides the type**: `invoice.pdf.exe`, right-to-left override characters, or spaces padding out the real extension.
-- **A program in disguise**: Windows program content saved under a `.jpg`, `.pdf` or other document extension.
-- **An untrusted download**: the Mark of the Web with a missing, untrusted or broken signature.
-- **A loader script or shortcut**: content that downloads and runs code, hides its window, uses an encoded command, tampers with Defender or AMSI, or deletes shadow copies.
-- **A known-bad hash** from a list you sign yourself.
-
-A score of 70 or more is block-level, 40 or more is suspicious. You choose how strict to be:
-
-| Profile | Shield behaviour |
+| Evidence | Example |
 | --- | --- |
-| Basic | Records what it would take. Moves nothing. |
-| Balanced | Quarantines block-level files. Records suspicious ones. |
-| Strict | Quarantines suspicious files too, which includes every unsigned program downloaded from the internet. |
+| A name that hides the real type | `invoice.pdf.exe`, right-to-left override characters, spaces padding the extension |
+| A program in disguise | Windows program content saved as `.jpg` or `.pdf` |
+| An untrusted download | Marked as from the internet, with no trusted signature |
+| A loader script or shortcut | Downloads and runs code, hides its window, uses an encoded command, tampers with Defender, deletes shadow copies |
+| A hash you have listed | A SHA-256 in a blocklist you sign yourself |
 
-Quarantine is reversible. `0xBARRA quarantine restore` puts a file back with its Mark of the Web and allowlists that exact file. Every finding and its score is in the [policy matrix](docs/POLICY_MATRIX.md).
+A score of 70 or more is **block-level**, 40 or more is **suspicious**. A profile decides what happens:
 
-## Does it work
+| Profile | Block-level file | Suspicious file |
+| --- | --- | --- |
+| **Basic** | Recorded | Recorded |
+| **Balanced** | Quarantined | Recorded |
+| **Strict** | Quarantined | Quarantined |
 
-Version 5.0.0 was installed and exercised on an isolated Windows 11 Pro virtual machine. All checks passed.
+A new installation starts in Basic, so you can see what it would take before it takes anything. All findings and scores are in the [policy matrix](docs/POLICY_MATRIX.md).
 
-- **Shield.** Deceptive files were quarantined 0.6 to 2.6 seconds after arriving, in the administrator's profile, in a second user's profile, on the Public Desktop, and when written by a standard user. A Microsoft-signed download and ordinary files were left alone.
-- **Hardening.** With Enforce applied, Windows refused an unsigned program for a standard user ("This program is blocked by group policy", AppLocker event 8004) while Windows programs and administrators kept working. Rollback restored every registry value, ASR rule and the AppLocker policy exactly.
-- **Resilience.** The service started by itself after a reboot, restarted 7 seconds after being killed, and ignored malformed requests from a standard user.
-- **False positives.** A scan of installed software covered 19,452 program, script and installer files. It flagged 2, both scripts that really do download and run code, and none at block level.
-- **Load.** 6,000 files written in four seconds, 100 of them deceptive: all 100 quarantined, using 5 seconds of CPU and 70 MB of memory.
+## Tested, not assumed
 
-The same testing found and fixed defects that unit tests had not, including an installer and a settings script that could never have run. The full record, with what is still untested, is in [docs/VERIFICATION.md](docs/VERIFICATION.md).
+Version 5.0.0 was installed on an isolated Windows 11 Pro virtual machine and put through 60 checks. All 60 passed.
 
-## Limits
+| Question | Result |
+| --- | --- |
+| Does it catch a deceptive file? | Quarantined 0.6 to 2.6 seconds after arriving, in three different user locations |
+| Does it leave normal files alone? | A Microsoft-signed download and ordinary `.exe`, `.txt` and `.cmd` files were kept |
+| Does hardening really block? | Windows refused an unsigned program for a standard user: "This program is blocked by group policy" |
+| Does rollback really undo? | Registry, ASR rules and AppLocker returned to the exact baseline, twice |
+| Does it survive abuse? | Restarted 7 seconds after being killed, ignored malformed requests, started by itself after a reboot |
+| False positives? | 2 of 19,452 installed program and script files flagged, none at block level |
+| Under load? | 6,000 files in 4 seconds with 100 deceptive ones: all 100 taken, 5 seconds of CPU, 75 MB |
 
-- **A one-second window.** The shield learns of a file when Windows reports it and waits for writing to finish. A program launched in the same instant it is written does run: this was measured. Enforced hardening closes that gap.
-- **It reads, it does not detonate.** Malware that looks like an ordinary unremarkable program is caught only if its hash is in your signed list. A legitimate tool that matches a pattern is flagged: restore it.
-- **Hardening is strict.** Under Enforce, software installed per user in AppData and not signed by Microsoft stops working for standard users. Run Audit first and read the events.
-- **Administrators are trusted.** Someone who is already an administrator can stop the service and change policy.
+The same testing found defects that unit tests could not reach, and they are fixed. The full record, including what has **not** been tested, is in [VERIFICATION.md](docs/VERIFICATION.md), with the raw output in [docs/evidence](docs/evidence/vm-acceptance.txt).
 
-More in the [threat model](docs/THREAT_MODEL.md).
+## Quick start
 
-## Try it
+You need Windows 11 and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
-Scan a folder. This reads files in place, moves nothing, and needs no installation or administrator rights.
+**Scan a folder.** Reads files in place and moves nothing. No installation, no administrator rights.
 
 ```powershell
 dotnet run --project src/Barra.Cli -- scan $env:USERPROFILE\Downloads
 ```
 
-Watch the service quarantine a file. This runs the real service against a temporary folder with a harmless text sample. Your own files and Windows policy are not touched.
+**Watch it quarantine a file.** Runs the real service against a temporary folder with a harmless text sample. Your files and Windows policy are not touched.
 
 ```powershell
 ./packaging/Verify-Console.ps1
 ```
 
-## Build
-
-Windows 11 with the .NET 10 SDK.
-
-```powershell
-dotnet restore 0xBARRA.sln --locked-mode
-```
-
-```powershell
-dotnet build 0xBARRA.sln --no-restore
-```
-
-```powershell
-dotnet test 0xBARRA.sln --no-build
-```
+**Build the single-file program.** Produces `artifacts/win-x64/0xBARRA.exe`, which contains the service, the CLI, the dashboard and the administration scripts.
 
 ```powershell
 ./packaging/Publish-Executable.ps1
 ```
 
-The last command produces one self-contained `artifacts/win-x64/0xBARRA.exe`. Double-clicking it opens the dashboard. `0xBARRA.exe --extract DIRECTORY` unpacks the service, the CLI and the administration scripts.
-
 ## Install
 
-Installing the service and changing policy are done with the scripts in the extracted `admin` folder, described in the [operations guide](docs/OPERATIONS.md).
+```powershell
+.\0xBARRA.exe --extract C:\Barra
+```
 
-Those scripts currently run only on a virtual machine with a signed-off attestation file, and refuse a physical computer. That restriction is deliberate. It was put there while nothing had been tested, and the acceptance run above is the first evidence for lifting it. Lifting it is a decision for the repository owner.
+```powershell
+C:\Barra\admin\Install.ps1 -ConfirmIsolatedLab -LabAttestation C:\private\lab-attestation.json
+```
 
-## Commands
+Then turn it on in steps: read what audit flagged, enforce the shield, and apply hardening in Audit before Enforce. The [operations guide](docs/OPERATIONS.md) walks through each one and its rollback.
 
-| Command | Purpose |
+> **The install and policy scripts currently run only on a virtual machine.** They require an attestation file and refuse a physical computer. That restriction was put in while nothing had been tested. The VM acceptance above is the first evidence for lifting it, and lifting it is the repository owner's decision.
+
+## Everyday commands
+
+| Command | What it does |
 | --- | --- |
-| `0xBARRA` or `0xBARRA open` | Dashboard |
-| `0xBARRA scan PATH` | Inspect a file or folder in place |
-| `0xBARRA status` · `shield status` | Service health and shield counters |
-| `0xBARRA shield log` | What was flagged and why (administrator) |
-| `0xBARRA quarantine list` · `restore --id ID` · `delete --id ID --confirm` | Review held files (administrator) |
-| `admin\Set-Settings.ps1` | Profile and shield mode |
-| `admin\Harden.ps1 -Action Preview` · `Apply` · `Restore` | Policy hardening |
-| `admin\Stage-Feed.ps1` · `admin\Firewall.ps1` | Signed blocklist and firewall blocks |
+| `0xBARRA` | Opens the dashboard |
+| `0xBARRA scan PATH` | Inspects a file or folder in place |
+| `0xBARRA status` | Service health, profile and shield mode |
+| `0xBARRA shield log` | What was flagged and why *(administrator)* |
+| `0xBARRA quarantine list` | Files being held *(administrator)* |
+| `0xBARRA quarantine restore --id ID` | Puts a file back and allowlists it *(administrator)* |
+| `admin\Set-Settings.ps1` | Chooses the profile and shield mode |
+| `admin\Harden.ps1` | Previews, applies or restores policy hardening |
+| `admin\Stage-Feed.ps1`, `admin\Firewall.ps1` | Signed blocklist and firewall blocks |
 
-## Layout
+## Know the limits
+
+- **There is a one-second window.** The shield hears about a file from Windows and waits for writing to finish. A program launched in the same instant it is written does run. This was measured, not guessed. Enforced hardening closes the gap.
+- **It reads files, it does not detonate them.** Malware that looks like an ordinary program is caught only if its hash is on your signed list.
+- **It will sometimes be wrong.** A legitimate tool that matches a pattern gets flagged. Quarantine is reversible for that reason.
+- **Enforced hardening is strict.** Software installed per user under AppData and not signed by Microsoft stops working for standard users. Run Audit first.
+- **Administrators are trusted.** Someone who is already an administrator can stop the service and change policy.
+- **Not yet tried:** a physical computer, a real browser download, and days of everyday use.
+
+The [threat model](docs/THREAT_MODEL.md) explains each of these and how the service protects itself while working in folders that users control.
+
+## Documentation
+
+| Guide | Read it for |
+| --- | --- |
+| [Operations](docs/OPERATIONS.md) | Installing, enforcing, restoring quarantined files, hardening, rollback, troubleshooting |
+| [Policy matrix](docs/POLICY_MATRIX.md) | Profiles, every finding and its score, what hardening changes |
+| [Architecture](docs/ARCHITECTURE.md) | Components, how one file is handled, state on disk, failure behaviour |
+| [Threat model](docs/THREAT_MODEL.md) | Trust boundaries, self-protection, limits, privacy |
+| [Verification](docs/VERIFICATION.md) | What was run, where, with what result, and what was not |
+| [Security](SECURITY.md) | Reporting a vulnerability and handling the project safely |
+
+## Repository
 
 | Path | Contents |
 | --- | --- |
-| [src/Barra.Core](src/Barra.Core/) | File inspector, quarantine store, signed feed, settings, IPC contracts |
-| [src/Barra.Service](src/Barra.Service/) | Windows service: shield, posture inventory, firewall expiry, status pipe |
-| [src/Barra.Cli](src/Barra.Cli/) | `0xBARRA.exe`: scan, quarantine, status, dashboard |
-| [packaging](packaging/) | Install, settings, hardening, firewall, publish and verification scripts |
-| [tests/Barra.Tests](tests/Barra.Tests/) | Rule tests and real file-system tests |
-| [examples](examples/) | Settings profiles, feed sample and schema |
-| [docs](docs/) | [Architecture](docs/ARCHITECTURE.md) · [Operations](docs/OPERATIONS.md) · [Policy matrix](docs/POLICY_MATRIX.md) · [Threat model](docs/THREAT_MODEL.md) · [Verification](docs/VERIFICATION.md) |
+| `src/Barra.Core` | File inspector, quarantine store, signed feed, settings, IPC contracts |
+| `src/Barra.Service` | The Windows service: shield, posture inventory, firewall expiry, status pipe |
+| `src/Barra.Cli` | `0xBARRA.exe`: scan, quarantine, status, dashboard |
+| `packaging` | Install, settings, hardening, firewall, publish and verification scripts |
+| `tests/Barra.Tests` | 134 tests, including real file operations and a real junction |
+| `examples` | Settings profiles, a feed sample and its schema |
+
+Contributor rules are in [AGENTS.md](AGENTS.md). Builds are unsigned: sign the executables and scripts before distributing them.
