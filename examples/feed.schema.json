@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "0xBARRA local intelligence v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "sourceId", "issuedAt", "indicators"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "sourceId": { "$ref": "#/$defs/id" },
+    "issuedAt": { "type": "string", "format": "date-time" },
+    "indicators": {
+      "type": "array",
+      "maxItems": 512,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "type", "value", "firstSeen", "validUntil", "confidence", "reviewStatus", "rationale"],
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "type": { "enum": ["sha256", "ip", "cidr", "domain", "publisher"] },
+          "value": { "type": "string", "minLength": 1, "maxLength": 253 },
+          "firstSeen": { "type": "string", "format": "date-time" },
+          "validUntil": { "type": "string", "format": "date-time" },
+          "confidence": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "reviewStatus": { "enum": ["approved", "pending"] },
+          "rationale": { "type": "string", "minLength": 1, "maxLength": 240 },
+          "imageName": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,90}\\.[Ee][Xx][Ee]$" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$" }
+  }
+}

@@ -1,135 +1,161 @@
 <p align="center">
-  <img src="docs/assets/commandshield-banner.svg" alt="CommandShield — follow the event, understand the execution. Windows telemetry, Elastic Basic and local controls." width="100%">
+  <img src="docs/assets/barra-logo.png" width="110" alt="0xBΛRRΛ shield">
 </p>
+
+<h1 align="center">0xBΛRRΛ</h1>
 
 <p align="center">
-  <strong>Windows threat hunting. Clear investigations. Local control.</strong><br>
-  Collect Windows events, investigate suspicious execution in Kibana, and validate scoped AppLocker controls—even when Elastic is offline.
+  <b>An offline file shield for Windows 11.</b><br>
+  It removes a suspicious file before anyone runs it, and can stop unknown programs from starting at all.<br>
+  A Windows service and native Windows policy. No EDR agent, no kernel driver, no cloud.
 </p>
 
-<p align="center">
-  <a href="https://github.com/ob3mor/Threate-WIN-Hunter/actions/workflows/validate.yml"><img src="https://img.shields.io/badge/Validation-Windows_%2B_Linux-101c25?style=flat-square&amp;labelColor=263b45&amp;color=62efbe" alt="Open the Windows and Linux validation workflow"></a>
-  <img src="https://img.shields.io/badge/Elastic-9.5.5-101c25?style=flat-square&amp;labelColor=263b45&amp;color=62efbe" alt="Elasticsearch and Kibana 9.5.5">
-  <img src="https://img.shields.io/badge/Python-3.11%2B-101c25?style=flat-square&amp;labelColor=263b45&amp;color=62efbe" alt="Python 3.11 or newer">
-  <img src="https://img.shields.io/badge/Stack_edition-Self--managed_Basic-101c25?style=flat-square&amp;labelColor=263b45&amp;color=62efbe" alt="Self-managed Elastic Basic edition">
-</p>
+---
 
-<p align="center">
-  <a href="#see-it-in-action">Screenshots</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="#verified-in-the-lab">Verified results</a> ·
-  <a href="#explore-the-project">Documentation</a>
-</p>
+## What it is
 
-## See it in action
-
-**One investigation workspace for PowerShell, CMD, WMI and service execution.** Follow process context, compare activity by host, and inspect the source behind each observation.
-
-[![CommandShield Kibana dashboard with PowerShell, CMD, WMI and service-execution panels](tests/evidence/runs/integration-39982987869/kibana-dashboard.png)](tests/evidence/runs/integration-39982987869/kibana-dashboard.png)
-
-*Actual Kibana lab capture. The dashboard contains redacted Windows records alongside visibly labelled synthetic detection controls.*
-
-| Inspect the original event | Check the policy outcome |
-|:---:|:---:|
-| [![Discover showing actual Windows 4688, 4104, Sysmon 1 and AppLocker records, filtered to synthetic false](tests/evidence/runs/integration-39982987869/kibana-source-discover.png)](tests/evidence/runs/integration-39982987869/kibana-source-discover.png) | [![Kibana panels separating audited and blocked events, synthetic and source records, and alert severity](tests/evidence/runs/integration-39982987869/kibana-dashboard-counts.png)](tests/evidence/runs/integration-39982987869/kibana-dashboard-counts.png) |
-| Match timestamps, event codes and source record IDs. This view filters to `commandshield.synthetic: false`. | Separate **audited** from **blocked** and keep synthetic inputs visible. Severity totals include sequence building blocks and tuning trials. |
-
-Click any screenshot for the full image. These genuine browser captures come from the [verified lab run](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39982987869); original exports and SHA-256 hashes are kept in the [evidence package](tests/evidence/runs/integration-39982987869/README.md).
-
-## What you can do
-
-| Capability | In plain English |
-|---|---|
-| **Collect Windows activity** | Bring Security **4688**, PowerShell **4104**, Sysmon **1** and AppLocker events into a consistent event format. A private collector buffers events through outages and replays them safely. |
-| **Hunt execution patterns** | Use four EQL rules to investigate PowerShell, unusual CMD parent processes, WMI ancestry and service-based execution. Each rule includes positive and benign controls. |
-| **Investigate with context** | Explore nine dashboard panels, inspect event details, and follow practical playbooks for the four execution families. |
-| **Validate local controls** | Start with AppLocker audit, test a narrow block in an isolated lab, confirm normal commands still work, then restore the exact policy baseline. |
-| **Check recovery and access** | Verify dedicated user permissions, retained data, index snapshot restore and service restart with recorded evidence. |
-
-## How it works
+Most infections on a Windows PC start the same way: a file lands in Downloads, on the Desktop or in Temp, and someone double-clicks it. 0xBΛRRΛ works at that point, with two independent layers.
 
 ```mermaid
 flowchart LR
-    W[Windows event logs] --> C[Durable collector]
-    C -->|Verified TLS| E[Elasticsearch Basic]
-    E --> K[Kibana investigations]
-    P[Local Windows policies] --> W
+    A[File arrives<br>Downloads · Desktop · Temp · Startup] --> B{File shield<br>Windows service}
+    B -->|looks fine| C[Left in place]
+    B -->|suspicious| D[Quarantine<br>administrators only]
+    D -->|admin restores| C
+    C --> E{User runs it}
+    E -->|policy hardening on| F[AppLocker and Defender ASR<br>block unknown programs]
+    E -->|hardening off| G[Runs]
 ```
 
-**Windows creates the event → the collector delivers it → Elastic makes it searchable.** Local Windows policies enforce the scoped control independently of the collector or Elastic.
+| | File shield | Policy hardening |
+| --- | --- | --- |
+| **What** | Inspects each new file and quarantines the suspicious ones | Stops standard users running anything from user-writable folders |
+| **When** | One to three seconds after the file arrives | At the moment of launch |
+| **How** | `0xBARRASvc`, a Windows service running as LocalSystem | `Harden.ps1`: AppLocker, nine Defender ASR rules, SmartScreen, AutoRun and Script Host policy |
+| **Style** | Selective: takes what looks wrong | Strict: only Windows, Program Files and Microsoft-signed programs run |
+| **Undo** | `quarantine restore` puts the file back | `Harden.ps1 -Action Restore` puts every setting back exactly |
 
-The stack pins Elasticsearch and Kibana to **9.5.5**, uses authenticated HTTPS, and publishes only loopback listeners. A separate Windows endpoint needs an authorized private connection; see the [architecture](docs/ARCHITECTURE.md) and [onboarding guide](docs/endpoint-onboarding.md). Active Directory and cloud services are optional.
+The file being judged is never executed, emulated or uploaded. Nothing leaves the computer.
+
+## What the shield catches
+
+It reads a file's name, its first bytes, its download mark and its signature, and adds up the evidence.
+
+| Evidence | Example |
+| --- | --- |
+| A name that hides the real type | `invoice.pdf.exe`, right-to-left override characters, spaces padding the extension |
+| A program in disguise | Windows program content saved as `.jpg` or `.pdf` |
+| An untrusted download | Marked as from the internet, with no trusted signature |
+| A loader script or shortcut | Downloads and runs code, hides its window, uses an encoded command, tampers with Defender, deletes shadow copies |
+| A hash you have listed | A SHA-256 in a blocklist you sign yourself |
+
+A score of 70 or more is **block-level**, 40 or more is **suspicious**. A profile decides what happens:
+
+| Profile | Block-level file | Suspicious file |
+| --- | --- | --- |
+| **Basic** | Recorded | Recorded |
+| **Balanced** | Quarantined | Recorded |
+| **Strict** | Quarantined | Quarantined |
+
+A new installation starts in Basic, so you can see what it would take before it takes anything. All findings and scores are in the [policy matrix](docs/POLICY_MATRIX.md).
+
+## Tested, not assumed
+
+Version 5.0.0 was installed on an isolated Windows 11 Pro virtual machine and put through 60 checks. All 60 passed.
+
+| Question | Result |
+| --- | --- |
+| Does it catch a deceptive file? | Quarantined 0.6 to 2.6 seconds after arriving, in three different user locations |
+| Does it leave normal files alone? | A Microsoft-signed download and ordinary `.exe`, `.txt` and `.cmd` files were kept |
+| Does hardening really block? | Windows refused an unsigned program for a standard user: "This program is blocked by group policy" |
+| Does rollback really undo? | Registry, ASR rules and AppLocker returned to the exact baseline, twice |
+| Does it survive abuse? | Restarted 7 seconds after being killed, ignored malformed requests, started by itself after a reboot |
+| False positives? | 2 of 19,452 installed program and script files flagged, none at block level |
+| Under load? | 6,000 files in 4 seconds with 100 deceptive ones: all 100 taken, 5 seconds of CPU, 75 MB |
+
+The same testing found defects that unit tests could not reach, and they are fixed. The full record, including what has **not** been tested, is in [VERIFICATION.md](docs/VERIFICATION.md), with the raw output in [docs/evidence](docs/evidence/vm-acceptance.txt).
 
 ## Quick start
 
-**You need:** Git, Python **3.11+**, and—for the Elastic stack—Docker with Compose v2, a Linux container backend and approximately **8 GiB RAM** for a small lab. Check the [installation prerequisites](docs/local-deployment.md#prerequisites) before starting containers.
+You need Windows 11 and the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
-### 1. Get the project
-
-On Windows, from PowerShell:
+**Scan a folder.** Reads files in place and moves nothing. No installation, no administrator rights.
 
 ```powershell
-git clone https://github.com/ob3mor/Threate-WIN-Hunter.git
-cd Threate-WIN-Hunter
-python -m venv .venv
-.\.venv\Scripts\python -m pip install -r requirements-dev.txt
+dotnet run --project src/Barra.Cli -- scan $env:USERPROFILE\Downloads
 ```
 
-On Linux/macOS, create the environment with `python3 -m venv .venv` and use `.venv/bin/python` in place of `.\.venv\Scripts\python` in the commands below.
-
-### 2. Start the local Elastic stack
+**Watch it quarantine a file.** Runs the real service against a temporary folder with a harmless text sample. Your files and Windows policy are not touched.
 
 ```powershell
-.\.venv\Scripts\python scripts/init_local.py
-docker compose --env-file infra/local/.env -f infra/local/compose.yaml config --quiet
-docker compose --env-file infra/local/.env -f infra/local/compose.yaml up -d --wait --wait-timeout 600
-.\.venv\Scripts\python scripts/smoke_local.py
+./packaging/Verify-Console.ps1
 ```
 
-Open **https://localhost:5601** after following the [public CA trust and login instructions](docs/local-deployment.md#browser-trust-and-administrator-login). The initial username is `elastic`; its generated password stays in the ignored local file `infra/local/secrets/elastic_password.txt`.
+**Build the single-file program.** Produces `artifacts/win-x64/0xBARRA.exe`, which contains the service, the CLI, the dashboard and the administration scripts.
 
-Use Compose `stop` to retain the lab. **`down -v` deletes its volumes.** Follow [backup and recovery](docs/backup-recovery.md) before removing data or changing persisted credentials.
+```powershell
+./packaging/Publish-Executable.ps1
+```
 
-### 3. Connect the Windows lab
+## Install
 
-Follow these guides in order: **[Enable logging](windows/logging/README.md) → [Onboard the collector](docs/endpoint-onboarding.md) → [Audit and test policies](windows/policies/README.md).** Then use the [dashboard guide](dashboards/README.md) and [investigation playbooks](docs/playbooks/README.md) to explore the events.
+```powershell
+.\0xBARRA.exe --extract C:\Barra
+```
 
-> Run policy experiments only on a **disposable, isolated Windows lab** with recovery access. Export the baseline, audit first, limit enforcement and verify rollback. Keep the primary workstation out of policy experiments.
+```powershell
+C:\Barra\admin\Install.ps1 -ConfirmIsolatedLab -LabAttestation C:\private\lab-attestation.json
+```
 
-## Verified in the lab
+Then turn it on in steps: read what audit flagged, enforce the shield, and apply hardening in Audit before Enforce. The [operations guide](docs/OPERATIONS.md) walks through each one and its rollback.
 
-| Check | Observed result |
-|---|---|
-| **Windows collection** | Eight exact source marker matches within **32.11 seconds**, using the full collector CLI. |
-| **Scheduled detections** | All **four persisted EQL rules** executed successfully against labelled synthetic positive and benign controls. |
-| **Investigation UI** | **Nine dashboard panels**, actual export/import and trusted-TLS browser verification of the dashboard and source Discover. |
-| **Offline prevention** | Actual scoped AppLocker **8004 block while Elasticsearch was stopped**; ordinary CMD remained allowed, buffered evidence recovered without duplicates, and exact rollback passed. |
-| **Access and recovery** | Dedicated-identity allow/deny checks passed; **20 restored documents** matched exactly, and Basic/data/dashboard persisted after restart. |
-| **QA coverage** | **15 execution PASS · 0 FAIL · 1 NOT RUN** in the sixteen-case combined report. Local verification ran **53 tests** successfully with one Windows symlink skip. |
+> **The install and policy scripts currently run only on a virtual machine.** They require an attestation file and refuse a physical computer. That restriction was put in while nothing had been tested. The VM acceptance above is the first evidence for lifting it, and lifting it is the repository owner's decision.
 
-Read the [Windows-native run](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39982987945), [integration/browser run](https://github.com/ob3mor/Threate-WIN-Hunter/actions/runs/39982987869) and [case-by-case execution report](tests/evidence/runs/integration-39982987869/combined/execution-report.md). Commands, environments, failed attempts and remaining limits are documented in the [verification record](docs/verification.md).
+## Everyday commands
 
-<details>
-<summary><strong>Lab scope and remaining coverage</strong></summary>
+| Command | What it does |
+| --- | --- |
+| `0xBARRA` | Opens the dashboard |
+| `0xBARRA scan PATH` | Inspects a file or folder in place |
+| `0xBARRA status` | Service health, profile and shield mode |
+| `0xBARRA shield log` | What was flagged and why *(administrator)* |
+| `0xBARRA quarantine list` | Files being held *(administrator)* |
+| `0xBARRA quarantine restore --id ID` | Puts a file back and allowlists it *(administrator)* |
+| `admin\Set-Settings.ps1` | Chooses the profile and shield mode |
+| `admin\Harden.ps1` | Previews, applies or restores policy hardening |
+| `admin\Stage-Feed.ps1`, `admin\Firewall.ps1` | Signed blocklist and firewall blocks |
 
-- **ASR:** Audit configuration/readback/restoration passed, but applicable behavior event **1122** was not observed. T11 remains **NOT RUN**; ASR enforcement is unproven.
-- **Windows recovery:** VM snapshot recovery was not tested. Elasticsearch index restore does not establish Windows VM or off-host disaster recovery.
-- **Deployment:** Native Windows delivery used verified loopback TLS; Linux ingestion used redacted artifact/batch transfer. A separate-endpoint private tunnel remains untested.
-- **Detection evidence:** Suspicious rule inputs are labelled `commandshield.synthetic=true`. They demonstrate scheduled rule behavior; actual Windows delivery and AppLocker enforcement have separate evidence.
-- **Performance:** Measurements describe small hosted lab samples, not production sizing or a sustained latency guarantee.
-- **Azure:** Optional and unprovisioned; any deployment requires explicit resource and cost approval.
+## Know the limits
 
-</details>
+- **There is a one-second window.** The shield hears about a file from Windows and waits for writing to finish. A program launched in the same instant it is written does run. This was measured, not guessed. Enforced hardening closes the gap.
+- **It reads files, it does not detonate them.** Malware that looks like an ordinary program is caught only if its hash is on your signed list.
+- **It will sometimes be wrong.** A legitimate tool that matches a pattern gets flagged. Quarantine is reversible for that reason.
+- **Enforced hardening is strict.** Software installed per user under AppData and not signed by Microsoft stops working for standard users. Run Audit first.
+- **Administrators are trusted.** Someone who is already an administrator can stop the service and change policy.
+- **Not yet tried:** a physical computer, a real browser download, and days of everyday use.
 
-## Explore the project
+The [threat model](docs/THREAT_MODEL.md) explains each of these and how the service protects itself while working in folders that users control.
 
-Browse the [documentation index and repository map](docs/README.md) to find each module and guide.
+## Documentation
 
-| Start here | Go deeper |
-|---|---|
-| [Installation](docs/local-deployment.md) · [Architecture](docs/ARCHITECTURE.md) · [Scope](docs/scope.md) | [Collector and onboarding](docs/endpoint-onboarding.md) · [Windows logging](windows/logging/README.md) |
-| [Detection rules](detection/rules/README.md) · [Dashboard](dashboards/README.md) · [Playbooks](docs/playbooks/README.md) | [Policy experiments](windows/policies/README.md) · [Rollback](docs/rollback.md) |
-| [QA matrix](tests/test-matrix.md) · [Verification](docs/verification.md) · [Demo walkthrough](docs/demo.md) | [RBAC](docs/rbac-matrix.md) · [Backup and recovery](docs/backup-recovery.md) · [Performance observations](tests/performance-report.md) |
+| Guide | Read it for |
+| --- | --- |
+| [Operations](docs/OPERATIONS.md) | Installing, enforcing, restoring quarantined files, hardening, rollback, troubleshooting |
+| [Policy matrix](docs/POLICY_MATRIX.md) | Profiles, every finding and its score, what hardening changes |
+| [Architecture](docs/ARCHITECTURE.md) | Components, how one file is handled, state on disk, failure behaviour |
+| [Threat model](docs/THREAT_MODEL.md) | Trust boundaries, self-protection, limits, privacy |
+| [Verification](docs/VERIFICATION.md) | What was run, where, with what result, and what was not |
+| [Security](SECURITY.md) | Reporting a vulnerability and handling the project safely |
 
-For development, see the [contributor guide](docs/WORKFLOW.md). Report security issues through [SECURITY.md](SECURITY.md).
+## Repository
+
+| Path | Contents |
+| --- | --- |
+| `src/Barra.Core` | File inspector, quarantine store, signed feed, settings, IPC contracts |
+| `src/Barra.Service` | The Windows service: shield, posture inventory, firewall expiry, status pipe |
+| `src/Barra.Cli` | `0xBARRA.exe`: scan, quarantine, status, dashboard |
+| `packaging` | Install, settings, hardening, firewall, publish and verification scripts |
+| `tests/Barra.Tests` | 134 tests, including real file operations and a real junction |
+| `examples` | Settings profiles, a feed sample and its schema |
+
+Contributor rules are in [AGENTS.md](AGENTS.md). Builds are unsigned: sign the executables and scripts before distributing them.
