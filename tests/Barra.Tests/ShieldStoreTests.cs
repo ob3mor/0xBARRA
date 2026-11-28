@@ -225,6 +225,140 @@ public sealed class ShieldStoreTests : IDisposable
     }
 
     [Fact]
+    public void RunningProgramIsReportedInUseAndTakenOnceItExits()
+    {
+        // A copy of a Windows tool under a deceptive name, started so that Windows refuses to delete it.
+        var tool = Path.Combine(Environment.SystemDirectory, "ping.exe");
+        var path = Drop("invoice.pdf.exe", File.ReadAllBytes(tool));
+        System.Diagnostics.Process running;
+        try
+        {
+            running = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, "-n 60 127.0.0.1")
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true
+            })!;
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return; // this computer's policy does not let a program start from a temporary folder
+        }
+
+        var context = new ShieldContext("enforce", "strict", None);
+        try
+        {
+            var first = shield.Process(path, root, context);
+            Assert.True(first is { InUse: true, Quarantine: null, Action: ShieldAction.Quarantine });
+            Assert.True(NativeFiles.IsMapped(path));
+            Assert.True(File.Exists(path));
+            Assert.Empty(store.List());
+            Assert.Equal(0, store.HeldCount);
+            Assert.Equal("in-use", Assert.Single(store.Journal(10)).Action);
+            // Trying again while it still runs changes nothing and is not journaled twice.
+            Assert.True(shield.Process(path, root, context)?.InUse);
+            Assert.Single(store.Journal(10));
+        }
+        finally
+        {
+            running.Kill();
+            running.WaitForExit();
+            running.Dispose();
+        }
+
+        Inspection? taken = null;
+        for (int attempt = 0; attempt < 50 && taken?.Quarantine is null; attempt++)
+        {
+            taken = shield.Process(path, root, context);
+            if (taken is { InUse: true })
+                Thread.Sleep(100); // Windows releases the image a moment after the process exits
+        }
+        Assert.NotNull(taken?.Quarantine);
+        Assert.False(taken!.InUse);
+        Assert.False(File.Exists(path));
+        Assert.Equal(["in-use", "quarantine"], store.Journal(10).Select(entry => entry.Action).Order());
+    }
+
+    /// <summary>Starts a copy of a Windows tool that keeps running for a minute. Null when policy forbids it here.</summary>
+    private static System.Diagnostics.Process? StartTool(string path)
+    {
+        try
+        {
+            return System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path, "-n 60 127.0.0.1")
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true
+            });
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    [Fact]
+    public void RunningProgramIsStoppedAndTakenAtOnceAndOnlyThatProgram()
+    {
+        var tool = File.ReadAllBytes(Path.Combine(Environment.SystemDirectory, "ping.exe"));
+        var flagged = Drop("invoice.pdf.exe", tool);
+        // The same program under an ordinary name outside the watched folder: a different file, so not a target.
+        var bystanderPath = Path.Combine(sandbox, "ordinary-tool.exe");
+        File.WriteAllBytes(bystanderPath, tool);
+        var running = StartTool(flagged);
+        var bystander = StartTool(bystanderPath);
+        if (running is null || bystander is null)
+        {
+            running?.Kill();
+            bystander?.Kill();
+            return; // this computer's policy does not let a program start from a temporary folder
+        }
+
+        try
+        {
+            var result = shield.Process(flagged, root, new ShieldContext("enforce", "strict", None, StopRunning: true));
+            Assert.True(result is { InUse: false, Stopped: 1 });
+            Assert.NotNull(result!.Quarantine);
+            Assert.True(running.WaitForExit(5000));
+            Assert.False(File.Exists(flagged));
+            Assert.Equal(1, store.HeldCount);
+            Assert.Equal(["quarantine", "terminated"], store.Journal(10).Select(entry => entry.Action).Order());
+            Assert.False(bystander.HasExited);
+        }
+        finally
+        {
+            foreach (var process in new[] { running, bystander })
+            {
+                if (!process.HasExited)
+                    process.Kill();
+                process.WaitForExit();
+                process.Dispose();
+            }
+        }
+    }
+
+    [Fact]
+    public void StoppingAFileNobodyRunsEndsNothing()
+    {
+        var path = Drop("invoice.pdf.exe", Text);
+        var identity = NativeFiles.IdentityOf(path);
+        Assert.NotNull(identity);
+        Assert.Equal(0, RunningPrograms.Stop(identity.Value, new string('0', 64)));
+        Assert.Null(NativeFiles.IdentityOf(Path.Combine(watch, "missing.exe")));
+        // Two names for one file share an identity, and two files never do.
+        var other = Drop("other.pdf.exe", Text);
+        Assert.NotEqual(identity, NativeFiles.IdentityOf(other));
+    }
+
+    [Fact]
+    public void AnOrdinaryFileIsNotReportedAsMapped()
+    {
+        var path = Drop("invoice.pdf.exe", Text);
+        Assert.False(NativeFiles.IsMapped(path));
+        File.SetAttributes(path, FileAttributes.ReadOnly); // refused for another reason: must not look like a running program
+        Assert.False(NativeFiles.IsMapped(path));
+        File.SetAttributes(path, FileAttributes.Normal);
+        Assert.False(NativeFiles.IsMapped(Path.Combine(watch, "missing.exe")));
+        Assert.Equal(Text, File.ReadAllBytes(path)); // asking never writes
+    }
+
+    [Fact]
     public void OpenFileIsReportedBusyNotLost()
     {
         var path = Drop("invoice.pdf.exe", Text);

@@ -8,7 +8,17 @@
 .\0xBARRA.exe scan C:\Users\me\Downloads
 ```
 
-Double-clicking `0xBARRA.exe` opens the dashboard. Without the service it shows the Windows controls it can read. Press `1`–`9` or the arrows to switch views, `R` to refresh, `H` for help and `Q` to quit.
+Double-clicking `0xBARRA.exe` opens the dashboard. Without the service it shows the Windows controls it can read. It opens on a menu, and the arrow keys and `Enter` are all it needs: `↑` `↓` move, `Enter` opens, `Esc` goes back and `Q` quits. Nothing has to be typed.
+
+- **Next step.** The first row says the one thing that needs you, such as *3 files are held in quarantine* or *Audit only: files are recorded, not moved yet*, and `Enter` on it opens the page where that is done. When nothing needs you it says so.
+- **A standard user** sees three entries: *My files* (their own flagged files, by name), *Scan a folder* and *Help*.
+- **A terminal that runs as administrator** sees six: *Detections*, *Quarantine*, *Protection*, *Hardening*, *Scan a folder* and *More* (feed, firewall, diagnostics). On the home screen the number keys `1`–`6` open them directly.
+- **Quarantine.** `Enter` restores the chosen file, `x` deletes the held copy.
+- **Protection.** `←` `→` change the profile, the shield mode and what happens to a flagged program that is already running. `Enter` saves, under the same rules as `Set-Settings.ps1`, and the service picks the change up by itself.
+- **Hardening.** Preview, Apply audit, Apply enforce and Restore start the installed `admin\Harden.ps1` in its own window. The script's own checks, including the managed-computer refusal, still apply.
+- **Scan a folder.** Type or paste a path and press `Enter`. It reads only.
+
+Every change asks for a `y` first and says how to undo it. `/` or `Ctrl+P` searches the menu for people who prefer typing, `R` refreshes, `B` switches the bell, `?` opens help and `Ctrl+C` quits from anywhere. While it is open it raises an alert for every change it sees: a quarantine, a recorded file, a setting or Windows control that changed, or the service going quiet.
 
 ## Development console
 
@@ -34,21 +44,101 @@ The output is `artifacts/win-x64/0xBARRA.exe`, a single file containing the .NET
 
 ## Install
 
-Every script that changes the computer requires `-ConfirmIsolatedLab` and `-LabAttestation PATH`, and refuses to run on a physical machine. This gate exists because enforcement has only been designed for, and must first be accepted on, a disposable virtual machine with a snapshot, a recovery administrator and a separate standard account. `admin\LabSafety.psm1` describes the attestation file.
+Supported: Windows 10 version 1809 and later, Windows 11, Windows Server 2019 and later, 64-bit.
 
-Run from an elevated 64-bit Windows PowerShell 5.1, in a folder extracted under a trusted parent.
+Every script that changes the computer must run in an elevated 64-bit Windows PowerShell and needs `-ConfirmChange`. Without that flag it explains itself and changes nothing. Before you start on a computer that matters, make sure you have an administrator account you can sign in with, and on a server a backup or snapshot.
 
 ```powershell
-.\0xBARRA.exe --extract C:\Lab\Barra
+.\0xBARRA.exe --extract C:\Barra
 ```
 
+On a personal PC, right-click `C:\Barra\Install.cmd` and choose *Run as administrator*. It lists what it will do and asks you to type YES. `Uninstall.cmd` removes the service the same way.
+
+On a server or from automation, call the script directly. Client editions of Windows block scripts by default, which is what the `-ExecutionPolicy Bypass` is for.
+
 ```powershell
-C:\Lab\Barra\admin\Install.ps1 -ConfirmIsolatedLab -LabAttestation C:\private\lab-attestation.json
+powershell -ExecutionPolicy Bypass -File C:\Barra\admin\Install.ps1 -ConfirmChange
 ```
 
 The service `0xBARRASvc` runs as LocalSystem, starts automatically and restarts itself after a failure. It starts in Basic with the shield in `audit`: it records what it would quarantine and moves nothing.
 
-The first start after installing is the slow one, because the antivirus scans each newly copied runtime file as it loads. The installer reads the files once beforehand and retries a start that times out, so on a slow computer the install step can take a minute or two.
+The first start after installing is the slow one, because the antivirus scans each newly copied runtime file as it loads. The installer retries a start that times out, so on a slow computer the install step can take a minute or two.
+
+## Tray icon and notifications
+
+On a PC the installer also registers a small tray program, `cli\0xBARRA-notify.exe`, for every user. It starts straight away for whoever is signed in, and at sign-in for everyone else. It always runs with that user's own rights, also when the installer ran as SYSTEM from a deployment tool.
+
+- **What the user sees.** A shield icon near the clock, which Windows may tuck into the hidden-icons flyout. When the shield quarantines one of their files, a Windows notification names it: for example "invoice.pdf.exe was quarantined. Taken from Downloads. Name ends in .pdf.exe. Ask an administrator if you need it back." Several files at once are reported together. If the file was a program that was running, the shield ends it first and the notification says "was stopped and quarantined". It also speaks up if the shield stops protecting, or if the service has been silent for more than 30 seconds.
+- **Whose files.** A user is told about files from their own Downloads, Desktop, Documents, Temp and Startup folders, and about files in the Public folders. Nobody is told about another user's file. A notification shows the file's name and a folder label, never a full path.
+- **The menu.** Click the icon for the current status, *Open dashboard*, *Pause notifications for 1 hour* and *Exit*. Exit closes the icon for that session only. The service keeps running.
+- **What to tell users.** A file that vanished from Downloads right after a notification was quarantined, not lost. An administrator can list it and put it back, as described below.
+
+Turn it off or on for the whole computer:
+
+```powershell
+& "$env:ProgramFiles\0xBARRA\admin\Set-Notifications.ps1" -State Off -ConfirmChange
+```
+
+Off also closes the icons that are open now. On starts the icon for whoever is signed in and registers it for everyone else's next sign-in. To decide at install time, add `-Notifications On` or `-Notifications Off` to `Install.ps1`.
+
+On Windows Server the installer leaves notifications off, because a server's users rarely expect a tray program. Turn them on with `-State On` if that suits the server.
+
+## Deploy to many computers
+
+Everything above also runs unattended, as SYSTEM, which is how Intune, Configuration Manager, a Group Policy startup script or a remote management tool runs it. Copy `0xBARRA.exe` to the computer, then:
+
+```powershell
+& .\0xBARRA.exe --extract "$env:ProgramData\0xBARRA-setup"
+```
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "$env:ProgramData\0xBARRA-setup\admin\Install.ps1" -ConfirmChange
+```
+
+- **Exit code.** 0 when the service is installed and answering. Anything else, with the reason on the error stream, means it is not.
+- **The extracted folder** can be written only by administrators and SYSTEM, and the installer refuses a bundle that other accounts can change. Delete the folder after installing if you like: the product runs from `%ProgramFiles%\0xBARRA`.
+- **Settings afterwards.** `Set-Settings.ps1`, `Set-Notifications.ps1` and `Harden.ps1` take the same `-ConfirmChange` and can be pushed the same way. A new installation starts in audit, so a rollout can install everywhere first and enforce later.
+- **Upgrade or repair.** Run `Remove.ps1 -ConfirmChange`, then the new version's `Install.ps1 -ConfirmChange`. Settings, quarantine, the journal and the hardening baseline are kept and reused. Running `Install.ps1` from `%ProgramFiles%\0xBARRA\admin` re-registers the installed copy.
+- **Signed-in users** get the tray icon at once, with their own rights, even though the installer ran as SYSTEM.
+
+## See and manage all computers from one place
+
+`Fleet.ps1` asks every computer over Windows PowerShell remoting and shows the answers as one table. There is no server to install, and nothing new listens on the computers. Run it from any administrator workstation that has the bundle. Each computer needs 0xBARRA installed and PowerShell remoting on: it is on by default on Windows Server, and Group Policy turns it on for PCs. You must be an administrator of the computers you ask.
+
+```powershell
+& "$env:ProgramFiles\0xBARRA\admin\Fleet.ps1" -ListPath C:\Admin\computers.txt
+```
+
+The list is a text file with one computer name per line. The table puts the computers that need attention first: unreachable, not installed, degraded, then healthy.
+
+| Action | What it does |
+| --- | --- |
+| `-Action Status` (the default) | Health, shield mode, profile, files held, last detection, version and any issue, one row per computer |
+| `-Action Quarantine` | Every held file on every computer, with its id |
+| `-Action Journal -Last 20` | The newest detection journal entries of every computer |
+| `-Action Settings -Profile balanced -ShieldMode enforce -ConfirmChange` | Sets the profile and shield mode on every computer in the list |
+| `-Action Restore -ComputerName PC-014 -Id ID -ConfirmChange` | Puts one held file back on one computer |
+
+`-PassThru` returns objects instead of a table, for a report or a scheduled export. `-Action Settings` needs both `-Profile` and `-ShieldMode`, changes only those two, and keeps each computer's own watch folders and other settings. Add `-RunningPrograms Stop` or `Leave` to set what the shield does with a flagged program that is running. A computer is reported as `changed` only once its service reports the new values.
+
+Nothing is stored centrally. Each computer keeps its own settings, journal and quarantine, and the table is as fresh as the moment you run it.
+
+## Servers
+
+The shield watches user profile folders by default. On a server the files that matter usually arrive somewhere else, so add those folders. Use full local paths. Folders inside Windows, Program Files and ProgramData are refused, and so are network paths: watch the local folder behind a share on the server that hosts it.
+
+```powershell
+& "$env:ProgramFiles\0xBARRA\admin\Set-Settings.ps1" -Profile balanced -ShieldMode audit -WatchFolder D:\Uploads, E:\Shares\Incoming -ConfirmChange
+```
+
+`-WatchFolder` replaces the whole list each time, so repeat the folders you want to keep. Up to 16.
+
+Things to decide before enforcing on a server:
+
+- **Run audit first, for longer.** Read `0xBARRA shield log` over a normal working period. Deployment tools and scheduled jobs drop scripts and installers that a desktop never sees.
+- **Balanced is the sensible ceiling.** Strict quarantines every unsigned internet-marked file, which on a file server means legitimate user uploads.
+- **Hardening and domains.** A domain-joined, Entra-joined or MDM-managed computer is refused unless you add `-AllowManaged`, because central Group Policy can override local policy at its next refresh and local AppLocker rules merge with domain ones. If the domain already manages AppLocker, do it there instead.
+- **Hardening and server roles.** Under Enforce, standard users can only run programs from Windows, Program Files or a Microsoft-signed publisher. Services running as SYSTEM or as administrators are not affected. Applications installed outside Program Files and run by non-administrator service accounts are.
 
 ## Turn the shield on
 
@@ -61,7 +151,7 @@ The first start after installing is the slow one, because the antivirus scans ea
 2. Enforce. Balanced quarantines block-level files. Strict also quarantines suspicious ones, which includes every unsigned program downloaded from the internet.
 
    ```powershell
-   & "$env:ProgramFiles\0xBARRA\admin\Set-Settings.ps1" -Profile balanced -ShieldMode enforce -ConfirmIsolatedLab -LabAttestation C:\private\lab-attestation.json
+   & "$env:ProgramFiles\0xBARRA\admin\Set-Settings.ps1" -Profile balanced -ShieldMode enforce -ConfirmChange
    ```
 
 3. Check status as any user.
@@ -74,7 +164,9 @@ The service picks up a settings change within a few seconds. No restart is neede
 
 ## Review and restore quarantined files
 
-Run these from an elevated terminal.
+The quickest way is the dashboard. Open a terminal as administrator and run `0xBARRA tui`, then press `2` for Quarantine. The arrow keys choose a held file and show where it came from and why it was taken. `Enter` restores it and `x` deletes the held copy. Each asks for a `y` first. A standard user's dashboard shows only how many files are held.
+
+The same from the command line, in an elevated terminal:
 
 ```powershell
 & "$env:ProgramFiles\0xBARRA\cli\0xBARRA.exe" quarantine list
@@ -92,7 +184,7 @@ If the original folder no longer exists, for example a temporary extraction fold
 
 ## Harden Windows policy
 
-`Harden.ps1` is the layer that blocks at launch time. Preview is read-only and needs no attestation.
+`Harden.ps1` is the layer that blocks at launch time. Preview is read-only.
 
 ```powershell
 & "$env:ProgramFiles\0xBARRA\admin\Harden.ps1" -Action Preview -Mode Audit
@@ -101,18 +193,18 @@ If the original folder no longer exists, for example a temporary extraction fold
 1. Apply Audit. Nothing is blocked. AppLocker and ASR log what they would have blocked.
 
    ```powershell
-   & "$env:ProgramFiles\0xBARRA\admin\Harden.ps1" -Action Apply -Mode Audit -ConfirmChange -ConfirmIsolatedLab -LabAttestation C:\private\lab-attestation.json
+   & "$env:ProgramFiles\0xBARRA\admin\Harden.ps1" -Action Apply -Mode Audit -ConfirmChange
    ```
 
 2. Use the computer normally for some days, then read the audit events. AppLocker writes 8003 and 8006 to `Microsoft-Windows-AppLocker/EXE and DLL` and `MSI and Script`. Defender writes 1122 to `Microsoft-Windows-Windows Defender/Operational`. Anything legitimate that appears there will stop working under Enforce. Typical cases are programs installed per user under AppData that are not signed by Microsoft.
 3. Restore the audit snapshot, then apply Enforce. The output of each Apply contains the snapshot `id`.
 
    ```powershell
-   & "$env:ProgramFiles\0xBARRA\admin\Harden.ps1" -Action Restore -Snapshot ID -ConfirmChange -ConfirmIsolatedLab -LabAttestation C:\private\lab-attestation.json
+   & "$env:ProgramFiles\0xBARRA\admin\Harden.ps1" -Action Restore -Snapshot ID -ConfirmChange
    ```
 
    ```powershell
-   & "$env:ProgramFiles\0xBARRA\admin\Harden.ps1" -Action Apply -Mode Enforce -ConfirmChange -ConfirmIsolatedLab -LabAttestation C:\private\lab-attestation.json
+   & "$env:ProgramFiles\0xBARRA\admin\Harden.ps1" -Action Apply -Mode Enforce -ConfirmChange
    ```
 
 Enforce also disables Windows Script Host, so `.vbs` and `.js` files no longer run on double-click. Administration scripts that rely on `cscript.exe`, such as `slmgr.vbs`, stop working until you restore.
@@ -137,13 +229,23 @@ When an indicator expires, the running service removes the whole batch at the ea
 
 ## Remove
 
-Restore the firewall batch first, then run `Remove.ps1`. It unregisters the service and keeps the installed files, quarantine and recovery scripts. Policy hardening is independent of the service: undo it with `Harden.ps1 -Action Restore`.
+Restore the firewall batch first, then run `Remove.ps1 -ConfirmChange`, or `Uninstall.cmd`. It unregisters the service, removes the tray registration and closes the tray icons. It keeps the folder with the settings, the quarantine, the journal and the recovery scripts, and a later install reuses them.
+
+To delete everything, quarantined files included, add `-RemoveData`. This cannot be undone, and it is refused while policy hardening is applied, because the baseline that `Harden.ps1 -Action Restore` needs is in that folder.
+
+```powershell
+& "$env:ProgramFiles\0xBARRA\admin\Remove.ps1" -ConfirmChange -RemoveData
+```
+
+Policy hardening is independent of the service: undo it with `Harden.ps1 -Action Restore`.
 
 ## Troubleshooting
 
 | Symptom | Meaning |
 | --- | --- |
-| Health `degraded` | Settings or feed failed verification, or the firewall batch drifted. `status --json` has the reason in `issue` |
+| Health `degraded` | Settings or feed failed verification, the firewall batch drifted, or a flagged file is in use. `status --json` has the reason in `issue` |
+| Issue says a flagged file is in use by a running program | The shield flagged a program that is running and could not end it: either `-LeaveRunning` is set, or Windows protects the process, or the file is loaded inside another program. It is taken as soon as it is released. `shield log` names it, with the action `in-use` |
+| A program closed by itself and its file is gone | The shield flagged it while it was running, ended it and quarantined the file. `shield log` shows `terminated` and `quarantine` for it. If it was legitimate, restore it: that allowlists it. To stop the shield ending programs, use `Set-Settings.ps1 -LeaveRunning` |
 | Shield `Skipped` keeps rising | Files stayed locked, the queue overflowed during heavy file activity, or quarantine is full |
 | `Watched folders` is lower than expected | A folder does not exist, or it is a link and was refused |
 | `Harden.ps1` reports that the policy converter did not finish | Windows was still compiling the AppLocker policy after three minutes. The script has already rolled back. Run it again |

@@ -13,6 +13,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $serviceExe = Join-Path $repo "src\Barra.Service\bin\$Configuration\net10.0\Barra.Service.exe"
 $cli = Join-Path $repo "src\Barra.Cli\bin\$Configuration\net10.0\0xBARRA.exe"
+$notify = Join-Path $repo "src\Barra.Notify\bin\$Configuration\net10.0\0xBARRA-notify.exe"
 
 function Wait-Until([scriptblock]$Condition, [string]$Failure) {
     for ($attempt = 0; $attempt -lt 60; $attempt++) {
@@ -41,6 +42,12 @@ try {
             throw 'IPC reconnection failed.'
         }
     }
+
+    # The same snapshot is kept as a file for administrators who manage the computer from elsewhere.
+    $statusFile = Join-Path $scratch 'status.json'
+    Wait-Until { Test-Path -LiteralPath $statusFile } 'The service did not write its status file.'
+    $written = Get-Content -LiteralPath $statusFile -Raw | ConvertFrom-Json
+    if ($written.health -ne 'online' -or $written.profile -ne 'strict') { throw 'The status file does not match the service.' }
 
     # Regression: a frame with an invalid length used to stop the service for every user.
     foreach ($frame in @(@(0,0,0,0), @(255,255,255,127), @(5,0,0,0,123,125,0,0,0))) {
@@ -93,12 +100,66 @@ try {
     if (-not (Test-Path -LiteralPath $sample)) { throw 'Scan moved a file.' }
 
     $frame = & $cli --dev tui --snapshot | Out-String
-    if ($LASTEXITCODE -ne 0 -or $frame -notmatch 'ONLINE' -or $frame -notmatch 'development console' -or $frame -notmatch 'Shield') {
+    if ($LASTEXITCODE -ne 0 -or $frame -notmatch 'ONLINE' -or $frame -notmatch 'development console' -or $frame -notmatch 'Enforcing' -or $frame -notmatch 'Scan a folder') {
         throw 'TUI did not render the current service snapshot.'
+    }
+
+    # The dashboard names a flagged file for whoever may see it, by name and never by path. --keys presses
+    # keys before the frame is drawn, which is how the palette and the quarantine actions are checked here.
+    $second = Join-Path $watch 'report.docx.exe'
+    [IO.File]::WriteAllText($second, '0xBARRA second sample')
+    Wait-Until { -not (Test-Path -LiteralPath $second) } 'The shield did not quarantine the second file.'
+    $frame = & $cli --dev tui --snapshot --view detections | Out-String
+    if ($LASTEXITCODE -ne 0 -or $frame -notmatch 'report\.docx\.exe' -or $frame -notmatch 'invoice\.pdf\.exe' -or $frame -match [regex]::Escape($watch)) {
+        throw 'The dashboard did not name the detections, or showed a path.'
+    }
+    $frame = & $cli --dev tui --snapshot --keys '/ s c a' | Out-String
+    if ($LASTEXITCODE -ne 0 -or $frame -notmatch 'Scan a folder' -or $frame -match 'Refresh now') { throw 'The search did not filter.' }
+    # A number opens a page from the home screen, and a settings change made there reaches the service.
+    $frame = & $cli --dev tui --snapshot --state $scratch --keys '3' | Out-String
+    if ($LASTEXITCODE -ne 0 -or $frame -notmatch 'Protection' -or $frame -notmatch 'Running programs') { throw 'The menu did not open Protection with the arrow keys.' }
+    $frame = & $cli --dev tui --snapshot --view protection --state $scratch --keys 'left enter y' | Out-String
+    if ($frame -notmatch 'Saved') { throw 'The dashboard did not save the settings.' }
+    Wait-Until { (& $cli --dev status --json | Out-String | ConvertFrom-Json).profile -eq 'balanced' } 'The service did not pick up settings saved from the dashboard.'
+    $frame = & $cli --dev tui --snapshot --view protection --state $scratch --keys 'right enter y' | Out-String
+    Wait-Until { (& $cli --dev status --json | Out-String | ConvertFrom-Json).profile -eq 'strict' } 'The service did not pick up the settings being put back.'
+    $frame = & $cli --dev tui --snapshot --view protection | Out-String
+    if ($frame -notmatch 'needs an administrator') { throw 'A terminal without administrator rights was offered the settings.' }
+    $frame = & $cli --dev tui --snapshot --view quarantine --state $scratch --keys 'enter n' | Out-String
+    if ($frame -notmatch 'Nothing was changed' -or (Test-Path -LiteralPath $second)) { throw 'Answering no still changed quarantine.' }
+    $frame = & $cli --dev tui --snapshot --view quarantine --state $scratch --keys 'enter y' | Out-String
+    if ($LASTEXITCODE -ne 0 -or $frame -notmatch 'Restored' -or [IO.File]::ReadAllText($second) -ne '0xBARRA second sample') {
+        throw 'The dashboard did not restore the held file.'
+    }
+    Start-Sleep -Seconds 4
+    if (-not (Test-Path -LiteralPath $second)) { throw 'The shield took a file the dashboard had restored.' }
+
+    # A flagged program that is already running is ended, and then its file is taken. The program is a copy
+    # of a Windows tool under a deceptive name, started before the shield has looked at it.
+    $tool = Join-Path $watch 'update.pdf.exe'
+    Copy-Item -LiteralPath (Join-Path ([Environment]::SystemDirectory) 'ping.exe') -Destination $tool
+    $running = $null
+    try { $running = Start-Process -FilePath $tool -ArgumentList '-n 60 127.0.0.1' -PassThru -WindowStyle Hidden } catch { }
+    if ($running) {
+        Wait-Until { $running.HasExited -and -not (Test-Path -LiteralPath $tool) } 'The shield did not stop and quarantine a flagged running program.'
+        $actions = @(& $cli shield log --state $scratch | Out-String | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.path -eq $tool } | ForEach-Object { $_.action })
+        if ($actions -notcontains 'terminated' -or $actions -notcontains 'quarantine') { throw 'The journal does not show the program being ended and taken.' }
+        $stopped = 'a running program stopped and quarantined'
+    } else {
+        # The shield took the file before the program could start, or this computer forbids starting it there.
+        $stopped = 'running-program check skipped: it could not be started'
     }
     $result = & $cli --dev privacy status | Out-String | ConvertFrom-Json
     if ($result.processEvents -ne $false -or $result.fileExecution -ne $false -or $result.cloudUpload -ne $false) { throw 'Unexpected privacy state.' }
-    Write-Output 'PASS: IPC reconnect, malformed-frame survival, shield quarantine, restore with allowlist, journal, scan, TUI and privacy report.'
+
+    # The notification agent reads the same pipe. --once makes one poll and shows nothing: 0 with a snapshot, 1 without.
+    $once = Start-Process -FilePath $notify -ArgumentList '--dev','--once' -PassThru -Wait
+    if ($once.ExitCode -ne 0) { throw 'The notification agent could not read the service.' }
+    Stop-Process -Id $service.Id
+    $service.WaitForExit(5000) | Out-Null
+    $once = Start-Process -FilePath $notify -ArgumentList '--dev','--once' -PassThru -Wait
+    if ($once.ExitCode -ne 1) { throw 'The notification agent reported a snapshot from a stopped service.' }
+    Write-Output "PASS: IPC reconnect, malformed-frame survival, shield quarantine, restore with allowlist, journal, scan, dashboard frames, named detections, command palette, restore from the dashboard, $stopped, privacy report and notification agent poll."
 } finally {
     if (-not $service.HasExited) { Stop-Process -Id $service.Id }
     $service.WaitForExit(5000) | Out-Null

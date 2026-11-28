@@ -22,7 +22,7 @@ internal sealed class MonitorState
 internal sealed record ActivePolicy(Settings Settings, IReadOnlySet<string> BlockedHashes)
 {
     public string Stamp { get; } =
-        $"{Settings.ShieldMode}|{Settings.Profile}|{string.Join(',', BlockedHashes.Order(StringComparer.Ordinal))}";
+        $"{Settings.ShieldMode}|{Settings.Profile}|{string.Join('|', Settings.WatchFolders ?? [])}|{string.Join(',', BlockedHashes.Order(StringComparer.Ordinal))}";
 }
 
 /// <summary>Verified settings and feed hashes, published by the monitor and read by the shield.</summary>
@@ -49,6 +49,13 @@ internal sealed class ShieldCounters
         Interlocked.Increment(ref flagged);
         if (moved)
             Interlocked.Increment(ref quarantined);
+        Interlocked.Exchange(ref lastDetection, DateTimeOffset.UtcNow.UtcTicks);
+    }
+
+    /// <summary>A file that was already counted as flagged while it was in use has now been quarantined.</summary>
+    public void Taken()
+    {
+        Interlocked.Increment(ref quarantined);
         Interlocked.Exchange(ref lastDetection, DateTimeOffset.UtcNow.UtcTicks);
     }
 

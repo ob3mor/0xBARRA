@@ -10,7 +10,6 @@
 *.evtx
 *.log
 *.zip
-lab-attestation*.json
 
 # .NET build and packaging output
 **/bin/
@@ -20,3 +19,8 @@ artifacts/
 
 .DS_Store
 Thumbs.db
+
+# Local tool and editor settings
+.claude/
+.vs/
+*.user
