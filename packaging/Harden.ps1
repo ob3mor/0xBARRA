@@ -21,8 +21,7 @@ param(
     [ValidateSet('Audit','Enforce')][string]$Mode = 'Audit',
     [Guid]$Snapshot,
     [switch]$ConfirmChange,
-    [switch]$ConfirmIsolatedLab,
-    [string]$LabAttestation
+    [switch]$AllowManaged
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
@@ -281,7 +280,7 @@ if ($Action -eq 'Preview') {
     return
 }
 
-Confirm-BarraLab $ConfirmIsolatedLab $LabAttestation
+Assert-BarraAdministrator
 $state = Join-Path (Get-BarraRoot) 'state'
 $receiptPath = Join-Path $state 'hardening.json'
 $lock = Open-BarraLock $state
@@ -316,7 +315,7 @@ try {
     if ($receipt -and $receipt.state -cne 'restored') {
         throw "Snapshot $($receipt.id) is still applied. Restore it before applying again, including to move from Audit to Enforce."
     }
-    Assert-BarraStandalone
+    Assert-BarraStandalone $AllowManaged
 
     $id = [Guid]::NewGuid().ToString('D')
     $lockerChanges = $appLocker.State -eq 'empty'

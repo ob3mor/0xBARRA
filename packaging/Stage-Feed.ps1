@@ -4,12 +4,11 @@ param(
     [Parameter(Mandatory)][string]$Signature,
     [Parameter(Mandatory)][string]$Key,
     [Parameter(Mandatory)][ValidatePattern('\A[a-f0-9]{64}\z')][string]$ExpectedFeedSha256,
-    [switch]$ConfirmIsolatedLab,
-    [Parameter(Mandatory)][string]$LabAttestation
+    [switch]$ConfirmChange
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
-Confirm-BarraLab $ConfirmIsolatedLab $LabAttestation
+Confirm-BarraChange $ConfirmChange
 
 $root = Get-BarraRoot
 $state = Join-Path $root 'state'

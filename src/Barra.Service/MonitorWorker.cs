@@ -14,8 +14,8 @@ internal sealed class MonitorWorker(RuntimeOptions options, MonitorState state, 
 {
     private static readonly IReadOnlySet<string> NoHashes = new HashSet<string>();
     private readonly SnapshotReview review = new();
-    private DateTimeOffset nextExpiryAttempt;
-    private string? lastIssue;
+    private DateTimeOffset nextExpiryAttempt, statusWritten;
+    private string? lastIssue, statusMark;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -105,11 +105,40 @@ internal sealed class MonitorWorker(RuntimeOptions options, MonitorState state, 
             lastIssue = issue;
 
             var degraded = issue is not null || firewall.State is "drift" or "expired" or "interrupted" or "unavailable";
-            state.Update(new Status(options.ConsoleMode ? "development console" : "Windows service",
+            var status = new Status(options.ConsoleMode ? "development console" : "Windows service",
                 degraded ? "degraded" : "online", Product.Version, settings.Profile,
                 Environment.OSVersion.Version.ToString(), now, WindowsPosture.Inventory(), intel,
-                shield.Snapshot(), guard, firewall, recovery, issue));
+                shield.Snapshot(), guard, firewall, recovery, issue);
+            state.Update(status);
+            WriteStatusFile(status, now);
             return settings;
+        }
+    }
+
+    /// <summary>
+    /// The same snapshot as a file in the protected state folder, for an administrator who manages this
+    /// computer from another one. The status pipe refuses every network logon on purpose, and a remote
+    /// management session is one, so Fleet.ps1 reads this file instead. It holds nothing the pipe does not
+    /// already give any local user, and only administrators can read the folder. Written when something an
+    /// administrator would act on changes, and otherwise every 30 seconds as a sign of life.
+    /// </summary>
+    private void WriteStatusFile(Status status, DateTimeOffset now)
+    {
+        if (options.StateDirectory is not { } directory)
+            return;
+        var mark = $"{status.Health}|{status.Profile}|{status.Shield.Mode}|{status.Shield.Held}|{status.Shield.Flagged}|"
+            + $"{status.Shield.Quarantined}|{status.Shield.Roots}|{status.Intel.State}|{status.Firewall.State}|{status.Issue}";
+        if (mark == statusMark && now - statusWritten < TimeSpan.FromSeconds(30))
+            return;
+        try
+        {
+            LocalFiles.WriteJson(Path.Combine(directory, "status.json"), status);
+            statusMark = mark;
+            statusWritten = now;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A status file that cannot be written must not disturb the shield. The next cycle tries again.
         }
     }
 
