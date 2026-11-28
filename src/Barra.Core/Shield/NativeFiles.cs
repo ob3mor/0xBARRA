@@ -8,6 +8,12 @@ using Microsoft.Win32.SafeHandles;
 namespace Barra.Core;
 
 /// <summary>
+/// The file was opened and read, and Windows refuses to delete it for now: typically a program started from
+/// it is still running. Nothing was taken. The caller should try again later rather than give up.
+/// </summary>
+public sealed class FileInUseException(string message, Exception inner) : IOException(message, inner);
+
+/// <summary>
 /// Handle-based file access for a privileged process that works inside folders a standard user controls.
 /// A file is opened without following a link, its real location is read back from the handle, and it is
 /// removed through that same handle, so swapping a folder for a junction cannot redirect the operation.
@@ -51,6 +57,19 @@ public static class NativeFiles
             IntPtr.Zero, FileMode.Open, BackupSemantics | OpenReparsePoint, IntPtr.Zero);
         return !handle.IsInvalid && GetFileInformationByHandle(handle, out var info)
             ? (info.VolumeSerialNumber, ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow) : null;
+    }
+
+    /// <summary>Volume serial and file index of an open file: what makes it this file, whatever its path says.</summary>
+    public static (uint Volume, ulong Index)? Identity(SafeFileHandle handle) =>
+        !handle.IsInvalid && GetFileInformationByHandle(handle, out var info)
+            ? (info.VolumeSerialNumber, ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow) : null;
+
+    /// <summary>The identity of the file a path names now, or null when it cannot be opened. Opens for attributes only.</summary>
+    public static (uint Volume, ulong Index)? IdentityOf(string path)
+    {
+        using var handle = CreateFile(Extended(path), 0x80, FileShare.ReadWrite | FileShare.Delete, IntPtr.Zero,
+            FileMode.Open, 0, IntPtr.Zero);
+        return Identity(handle);
     }
 
     public static string FinalPath(SafeFileHandle handle)
@@ -129,8 +148,14 @@ public static class NativeFiles
         if (SetFileInformationByHandle(handle, 21, ref flags, sizeof(uint)))
             return;
         byte delete = 1;
-        if (!SetFileInformationByHandle(handle, 4, ref delete, sizeof(byte)))
-            throw new IOException("The file could not be removed.", new Win32Exception(Marshal.GetLastPInvokeError()));
+        if (SetFileInformationByHandle(handle, 4, ref delete, sizeof(byte)))
+            return;
+        var error = Marshal.GetLastPInvokeError();
+        // 5 is what Windows answers while a program started from this file is running, 1224 while it is
+        // mapped into memory, 32 while another handle forbids deletion. All three pass when it is released.
+        if (error is 5 or 32 or 1224)
+            throw new FileInUseException("The file is in use and cannot be removed yet.", new Win32Exception(error));
+        throw new IOException("The file could not be removed.", new Win32Exception(error));
     }
 
     /// <summary>Creates a new file and proves it landed at the requested path, not behind a link.</summary>
@@ -213,6 +238,21 @@ public static class NativeFiles
         return error is 2 or 3
             ? new FileNotFoundException("The file is no longer there.", path)
             : new IOException(new Win32Exception(error).Message, unchecked((int)0x80070000) | error);
+    }
+
+    /// <summary>
+    /// True while a program started from this file is running, or the file is otherwise mapped as an image:
+    /// Windows then refuses any handle that could write to it. Asking costs one failed open, where finding
+    /// out by trying to quarantine costs a full copy. Nothing is written, and the handle is closed at once.
+    /// </summary>
+    public static bool IsMapped(string path)
+    {
+        var handle = CreateFile(Extended(path), GenericWrite, FileShare.ReadWrite | FileShare.Delete, IntPtr.Zero,
+            FileMode.Open, OpenReparsePoint, IntPtr.Zero);
+        var error = Marshal.GetLastPInvokeError(); // read before anything else can change it
+        var refused = handle.IsInvalid;
+        handle.Dispose();
+        return refused && error is 32 or 1224;
     }
 
     /// <summary>True when another process still has the file open in a way that prevents this access.</summary>

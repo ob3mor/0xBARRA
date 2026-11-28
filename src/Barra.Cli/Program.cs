@@ -1,6 +1,4 @@
-using System.IO.Pipes;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using Barra.Core;
@@ -30,7 +28,7 @@ async Task<int> RunAsync(string[] input)
         case ["open"]:
             return await Terminal.RunAsync(DashboardAsync);
         case ["open", "--snapshot"]:
-            Terminal.RenderFrame(await DashboardAsync());
+            Terminal.RenderFrame(await DashboardAsync(0));
             return 0;
         case ["--extract", var directory] when PortableBundle.Included:
             PortableBundle.Extract(directory);
@@ -40,7 +38,11 @@ async Task<int> RunAsync(string[] input)
                 {Product.DisplayName} {Product.Version} · offline Windows file shield
                 Usage: 0xBARRA [--dev] <command>
                   open [--snapshot]              Dashboard, or standalone Windows posture
-                  tui [--snapshot]               Terminal console / single frame
+                  tui                            Dashboard: your detections, live alerts, and quarantine for an
+                                                 administrator. Ctrl+P lists every command
+                  tui --snapshot [--view NAME] [--keys "KEYS"]
+                                                 One frame of a view, after pressing KEYS: letters, or enter esc
+                                                 up down left right tab del backspace ctrl+p, space-separated
                   status [--json]                Current service snapshot
                   scan PATH [--json]             Inspect a file or folder without running anything
                   shield status                  Shield mode and session counters
@@ -66,15 +68,13 @@ async Task<int> RunAsync(string[] input)
             if (PortableBundle.Included)
                 Console.WriteLine("  --extract DIRECTORY            Export the complete bundle to a new directory.");
             return 0;
-        case ["tui" or "dashboard"]:
-            return await Terminal.RunAsync(FetchAsync);
-        case ["tui", "--snapshot"]:
-            Terminal.RenderFrame(await FetchAsync());
-            return 0;
+        case ["tui" or "dashboard", .. var flags]:
+            return await DashboardCommandAsync(flags);
         case ["privacy", "status"]:
             Print(new { processEvents = false, processHistory = false, networkTelemetry = false,
-                remoteFeedUpdates = false, processTermination = false, cloudUpload = false,
-                fileExecution = false, detectionJournal = "local, administrators only" });
+                remoteFeedUpdates = false, cloudUpload = false, fileExecution = false,
+                processTermination = "only a program running from a file the shield quarantines, unless turned off in settings",
+                detectionJournal = "local, administrators only" });
             return 0;
         case ["scan", var target]: return ShieldCommands.Scan(target, json: false);
         case ["scan", var target, "--json"]: return ShieldCommands.Scan(target, json: true);
@@ -122,48 +122,53 @@ async Task<int> RunAsync(string[] input)
     return 0;
 }
 
-Task<Connection> DashboardAsync()
+async Task<int> DashboardCommandAsync(string[] flags)
+{
+    const string usage = "Use tui [--snapshot [--view NAME] [--keys \"KEYS\"]] [--state DIRECTORY].";
+    bool snapshot = false;
+    string? view = null, state = null, keys = null;
+    for (int i = 0; i < flags.Length; i++)
+    {
+        var value = i + 1 < flags.Length ? flags[i + 1] : null;
+        switch (flags[i])
+        {
+            case "--snapshot" when !snapshot:
+                snapshot = true;
+                break;
+            case "--view" when view is null && value is not null:
+                view = flags[++i];
+                break;
+            case "--state" when state is null && value is not null:
+                state = Path.GetFullPath(flags[++i]);
+                break;
+            case "--keys" when keys is null && value is not null:
+                keys = flags[++i];
+                break;
+            default:
+                throw new ArgumentException(usage);
+        }
+    }
+    if (!snapshot && (view is not null || keys is not null))
+        throw new ArgumentException(usage);
+    // A state folder given here makes the dashboard treat this terminal as able to manage quarantine and
+    // settings, and tells it where to look for them. That is for the development console's own temporary
+    // folder only. On an installed copy the folder is always the one under Program Files.
+    if (state is not null && !development)
+        throw new ArgumentException("--state belongs to the development console: use it together with --dev.");
+    if (!snapshot)
+        return await Terminal.RunAsync(FetchAsync, state);
+    Terminal.RenderFrame(await FetchAsync(0), view, state, keys);
+    return 0;
+}
+
+Task<Connection> DashboardAsync(long? after)
 {
     if (development || !OperatingSystem.IsWindows() || PortableBundle.ServiceInstalled())
-        return FetchAsync();
+        return FetchAsync(after);
     return Task.FromResult(new Connection(PortableBundle.ReadPosture(), null));
 }
 
-async Task<Connection> FetchAsync()
-{
-    if (!OperatingSystem.IsWindows())
-        return new(null, "The Windows service requires Windows 11.");
-
-    try
-    {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromMilliseconds(900));
-        using var pipe = new NamedPipeClientStream(".", development ? Product.DevelopmentPipe : Product.PipeName,
-            PipeAccessRights.ReadData | PipeAccessRights.WriteData | PipeAccessRights.ReadAttributes
-            | PipeAccessRights.Synchronize | PipeAccessRights.ReadPermissions, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification,
-            HandleInheritability.None);
-        await pipe.ConnectAsync(deadline.Token);
-        // Only the installed service runs as SYSTEM. Any other owner is some other process using the name.
-        if (!development && pipe.GetAccessControl().GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier { Value: "S-1-5-18" })
-            return new(null, "Endpoint status pipe could not be authenticated.");
-        var request = new Request(Product.SchemaVersion, Guid.NewGuid(), "status");
-        await Protocol.WriteAsync(pipe, request, deadline.Token);
-        var reply = await Protocol.ReadAsync<Reply>(pipe, 65536, deadline.Token);
-        await pipe.WriteAsync(new byte[] { 1 }, deadline.Token);
-        if (reply.SchemaVersion != Product.SchemaVersion || reply.RequestId != request.RequestId)
-            return new(null, "Service returned an unsupported response.");
-        if (reply.Status is { } status && DateTimeOffset.UtcNow - status.UpdatedAt > TimeSpan.FromSeconds(25))
-            return new(null, "The service health snapshot is stale.");
-        return new(reply.Status, reply.Error);
-    }
-    catch (UnauthorizedAccessException)
-    {
-        return new(null, "Access to the local service is denied.");
-    }
-    catch (Exception ex) when (ex is TimeoutException or OperationCanceledException || LocalFiles.IsInputFault(ex))
-    {
-        return new(null, "No current response from the local service.");
-    }
-}
+Task<Connection> FetchAsync(long? after = null) => StatusClient.FetchAsync(development, after);
 
 static object PreviewFeed(string[] flags, bool import)
 {
@@ -216,5 +221,3 @@ internal static class Output
 {
     public static readonly JsonSerializerOptions Indented = new(Protocol.Json) { WriteIndented = true };
 }
-
-internal sealed record Connection(Status? Snapshot, string? Error);

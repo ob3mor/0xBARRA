@@ -4,8 +4,7 @@ param(
     [ValidatePattern('\A[a-f0-9]{64}\z')][string]$ExpectedFeedSha256,
     [Guid]$Snapshot,
     [switch]$ConfirmChange,
-    [switch]$ConfirmIsolatedLab,
-    [string]$LabAttestation
+    [switch]$AllowManaged
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Common.ps1')
@@ -14,7 +13,7 @@ $state = Join-Path $root 'state'
 $receiptPath = Join-Path $state 'firewall.json'
 $group = '0xBARRA managed'
 # The service removes an expired batch by itself (FirewallInventory.RestoreExpired) under the same lock.
-Confirm-BarraLab $ConfirmIsolatedLab $LabAttestation
+Assert-BarraAdministrator
 
 function Get-ApprovedPlan {
     $settings = Get-Content -LiteralPath (Join-Path $state 'settings.json') -Raw | ConvertFrom-Json
@@ -99,7 +98,7 @@ try {
     if ($plan.feedSha256 -cne $ExpectedFeedSha256) { throw 'Feed does not match the reviewed SHA-256.' }
     $entries = @($plan.decisions | Where-Object Action -CEQ 'firewall-candidate')
     if ($entries.Count -notin (1..20)) { throw 'Approve one to twenty eligible targets in the local feed.' }
-    Assert-BarraStandalone
+    Assert-BarraStandalone $AllowManaged
     $profiles = @(Get-NetFirewallProfile -PolicyStore ActiveStore)
     if ($profiles.Count -ne 3 -or ($profiles | Where-Object { $_.Enabled -ne 'True' -or $_.AllowLocalFirewallRules -eq 'False' })) {
         throw 'Effective firewall profiles do not allow verified local enforcement.'

@@ -1,0 +1,91 @@
+0xBARRA 5.0.0 acceptance on an isolated VM, 2026-11-26
+Guest: VirtualBox, Windows 11 Pro build 26200, 1 CPU, 4 GB RAM, no network adapter, Defender active.
+Executable under test: SHA-256 5C9DF9DD3E49B778EC189F9B73EB28ACCFBA65735DB6E69641DDAC794E416C28 (unsigned).
+Output of one script run as an elevated administrator in the guest, sent over a virtual serial port.
+Lines are unedited except that the random suffix of the temporary test account name and two unprintable characters are removed.
+Every sample is inert. See docs/VERIFICATION.md.
+
+--- Run 1: full acceptance ---
+=== 0xBARRA acceptance, phase main, 2026-11-26 17:46:49Z ===
+INFO | guest | Microsoft Windows 11 Pro build 26200 | model=VirtualBox | domain=False | cpus=1 | ram_mb=4077
+INFO | network adapters up | 0
+INFO | defender | service=True antivirus=True realtime=True tamper=True
+INFO | release sha256 | 5C9DF9DD3E49B778EC189F9B73EB28ACCFBA65735DB6E69641DDAC794E416C28
+PASS | clean guest | no prior installation
+PASS | extract bundle | 441 files
+PASS | lab gate refuses without attestation | refused
+PASS | Install.ps1 | health=online version=5.0.0 host=Windows service install_s=84
+PASS | service runs as LocalSystem, automatic, with restart actions | account=LocalSystem mode=Auto pid=2340
+PASS | state directory is administrators and SYSTEM only | S-1-5-18,S-1-5-32-544
+PASS | shield starts in audit and watches real profile folders | mode=audit roots=9 profile=basic after_s=0.3
+PASS | create standard user with a profile | barra-qa\barrastd
+PASS | new profile is picked up within a minute | roots=13 after_s=6.2
+PASS | standard user reads status but not quarantine | status ok, quarantine denied
+PASS | audit records and leaves the file | journal_after_s=2.5 file_present=True
+PASS | Set-Settings strict enforce | enforce_after_s=3.6
+PASS | file flagged during audit is taken once enforcing | gone_after_s=0
+PASS | deceptive name in my Downloads is quarantined | gone_after_s=1.1
+PASS | deceptive name in another user's Downloads is quarantined | gone_after_s=1
+PASS | deceptive name on the Public Desktop is quarantined | gone_after_s=2.6
+PASS | file written by the standard user is quarantined | gone_after_s=0.6
+PASS | program behind a picture extension is quarantined | gone_after_s=1.6
+PASS | internet-marked unsigned file is quarantined | gone_after_s=1.6
+PASS | internet-marked Microsoft-signed file is kept | still present after 8 s
+PASS | ordinary files are kept | still present after 8 s setup.exe, readme.txt and build.cmd present
+PASS | file behind a junction is not touched | C:\Lab\outside\invoice.pdf.exe untouched
+PASS | folder moved into Downloads is swept | gone_after_s=1.1
+PASS | Downloads folder deleted and recreated is protected again | gone_after_s=1.1
+PASS | quarantine holds the taken files with receipts | held=9 inspected=180 flagged=9 quarantined=8 skipped=0
+PASS | restore returns the file and the shield leaves it alone | restored and still present after 8 s
+PASS | restore keeps the Mark of the Web | ZoneId=3 preserved
+PASS | quarantine event is written to the Application log without a path | events=9 provider=Barra.Service level=Warning
+INFO | race: deceptive program launched immediately after it is written | ran_before_inspection=True removed_after_s=1
+INFO | race: same program launched 3 s after it is written | ran=False still_on_disk=False
+PASS | malformed pipe frames from a standard user do not stop the service | pid unchanged 2340
+PASS | invalid settings are ignored and the last valid ones stay active | degraded_after_s=2.2 kept=strict/enforce online_again_after_s=2.5
+PASS | Windows restarts the service after it is killed | restarted_after_s=6.9 enforcing_after_s=5.8
+PASS | stage a signed feed | verified_after_s=2.2 active=2
+PASS | balanced: feed hash is quarantined under an ordinary name, other content is kept | gone_after_s=2.1
+PASS | balanced: a merely suspicious file is recorded, not taken | still present after 8 s
+PASS | a tampered feed is rejected and re-staging recovers | rejected_after_s=1 verified_again_after_s=2.6
+PASS | firewall transaction: apply, read back, restore | remote=203.0.113.77 service_saw_it_after_s=3.5 restored=True
+PASS | expired firewall batch is removed by the service | removed_after_s=148.1 receipt=restored
+PASS | record policy baseline | registry=[EnableSmartScreen=<absent>;ShellSmartScreenLevel=<absent>;NoDriveTypeAutoRun=<absent>;NoAutorun=<absent>;EnableScriptBlockLogging=<absent>;ProcessCreationIncludeCmdLine_Enabled=<absent>;Enabled=<absent>] asr=[none] applocker_chars=31
+INFO | Harden preview (audit) | defender=readable applocker=would install 0xBARRA rules in Audit mode registry_changes=6 asr_changes=9
+PASS | Harden apply Audit | id=2406e44e-b8dd-456a-9119-f2a0fedd72ac skipped=[] asr_actions=[2,2,2,2,2,2,2,2,2] applocker=[Exe=AuditOnly,Msi=AuditOnly,Script=AuditOnly] appidsvc=Running
+PASS | Audit: standard user still runs a program from a user-writable folder | ran
+INFO | Audit: AppLocker event 8003 for that program | observed_after_s=0.1
+PASS | Harden restore after Audit returns the exact baseline | registry, ASR and AppLocker match the baseline
+PASS | Harden apply Enforce | id=15e8036b-4c2d-4eff-9ad5-6bdd003f4bf1 skipped=[] asr_actions=[1,1,1,1,1,1,1,1,1] applocker=[Exe=Enabled,Msi=Enabled,Script=Enabled] policy=[EnableSmartScreen=1;ShellSmartScreenLevel=Block;NoDriveTypeAutoRun=255;NoAutorun=1;EnableScriptBlockLogging=1;ProcessCreationIncludeCmdLine_Enabled=1;Enabled=0]
+PASS | Enforce: standard user cannot run a program from a user-writable folder | blocked_after_s=0.6 error=[This command cannot be run due to the error: This program is blocked by group policy. For more information, contact your system administrator.]
+INFO | Enforce: AppLocker event 8004 for that program | observed_after_s=0.6
+PASS | Enforce: Windows programs, the 0xBARRA CLI and administrators still work | System32 ok, CLI ok, administrator ok, service online
+INFO | Enforce: PowerShell language mode for the standard user | ConstrainedLanguage
+PASS | Enforce: Windows Script Host is disabled | CScript Error: Windows Script Host access is disabled on this machine. Contact your administrator for details.
+PASS | Harden restore after Enforce returns the exact baseline | baseline matches, standard user runs the program again after_s=1.5
+PASS | remove the standard user and set strict enforce for the reboot check | held=10 inspected=452 flagged=4 quarantined=1 skipped=0
+INFO | service resource use | cpu_seconds=7.5 working_set_mb=165 handles=565 threads=17
+=== DONE phase main, failed=0 ===
+
+--- Run 2: fresh install, reboot, then checks after boot (same executable) ---
+=== 0xBARRA acceptance, phase preboot, 2026-11-26 18:20:23Z ===
+INFO | guest | Microsoft Windows 11 Pro build 26200 | model=VirtualBox | domain=False | cpus=1 | ram_mb=4077
+INFO | network adapters up | 0
+INFO | defender | service=True antivirus=True realtime=True tamper=True
+INFO | release sha256 | 5C9DF9DD3E49B778EC189F9B73EB28ACCFBA65735DB6E69641DDAC794E416C28
+PASS | clean guest | no prior installation
+PASS | extract bundle | 441 files
+PASS | lab gate refuses without attestation | refused
+PASS | Install.ps1 | health=online version=5.0.0 host=Windows service install_s=72
+PASS | service runs as LocalSystem, automatic, with restart actions | account=LocalSystem mode=Auto pid=6984
+PASS | state directory is administrators and SYSTEM only | S-1-5-18,S-1-5-32-544
+PASS | shield starts in audit and watches real profile folders | mode=audit roots=9 profile=basic after_s=0.4
+PASS | Set-Settings strict enforce | enforce_after_s=6.2
+PASS | deceptive name in my Downloads is quarantined | gone_after_s=1
+=== DONE phase install, failed=0 ===
+=== 0xBARRA acceptance, phase boot, 2026-11-26 18:28:26Z ===
+PASS | service started by itself after reboot | pid=2788 seconds_since_boot=239
+PASS | settings and quarantine survived the reboot | profile=strict shield=enforce roots=9 held=1
+PASS | shield quarantines after reboot | gone_after_s=1.6
+PASS | Remove.ps1 unregisters the service | service gone, state kept
+=== DONE phase boot, failed=0 ===

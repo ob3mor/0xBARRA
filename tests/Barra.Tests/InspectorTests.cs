@@ -94,6 +94,42 @@ public sealed class InspectorTests
         Assert.Equal("block", verdict.Level);
     }
 
+    // A real shortcut stores each string behind a 16-bit length. Lengths 38, 59 and 124 are the characters
+    // '&', ';' and '|', which used to cut the program name off from its switches and hide the hidden window.
+    [Theory]
+    [InlineData(38)]
+    [InlineData(40)]
+    [InlineData(59)]
+    [InlineData(124)]
+    [InlineData(38 + 256)]
+    public void ShortcutSwitchesAreReadWhateverTheArgumentLength(int length)
+    {
+        var target = Join(@"..\..\Windows\System32\WindowsPowerShell\v1.0\power", "shell.exe");
+        var switches = Join("-w hid", "den -no", "profile -c ");
+        var arguments = switches + new string('x', length - switches.Length);
+        Assert.Equal(length, arguments.Length);
+        var header = new byte[76];
+        header[0] = 0x4C;
+        header[20] = 0x08 | 0x20 | 0x80; // relative path, arguments, Unicode strings
+        byte[] Field(string text) => [(byte)text.Length, (byte)(text.Length >> 8), .. Encoding.Unicode.GetBytes(text)];
+        byte[] shortcut = [.. header, .. Field(target), .. Field(arguments)];
+
+        var verdict = FileInspector.Inspect(new("Report.lnk", shortcut), None, None);
+        Assert.Contains(verdict.Findings, f => f.Code == "stealth-launch");
+        Assert.Contains(verdict.Findings, f => f.Code == "shortcut-interpreter");
+        Assert.Equal("suspicious", verdict.Level);
+    }
+
+    [Theory]
+    [InlineData(new byte[] { 0x4C, 0, 0, 0 })]
+    [InlineData(new byte[] { 0x4C, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF })]
+    public void TruncatedOrHostileShortcutHeaderIsReadSafely(byte[] start)
+    {
+        // Every flag set and every length at its maximum, in a file far too short to hold what they promise.
+        byte[] shortcut = [.. start, .. Enumerable.Repeat((byte)0xFF, 200)];
+        Assert.Equal("clean", FileInspector.Inspect(new("Odd.lnk", shortcut), None, None).Level);
+    }
+
     [Theory]
     [InlineData(SignatureState.Unsigned, "suspicious", 40)]
     [InlineData(SignatureState.Untrusted, "suspicious", 40)]

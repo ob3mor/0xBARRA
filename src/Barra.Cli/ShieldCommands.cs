@@ -9,7 +9,38 @@ internal static class ShieldCommands
 {
     private const int MaxFiles = 20000;
 
+    /// <summary>What a scan found. Flagged is the subset that is not clean, strongest first.</summary>
+    public sealed record ScanResult(int Files, int Inspected, int Unreadable, List<Inspection> Flagged);
+
     public static int Scan(string target, bool json)
+    {
+        var (seen, inspected, unreadable, flagged) = ScanFiles(target);
+        if (json)
+        {
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                files = seen, inspected, unreadable,
+                flagged = flagged.Select(r => new
+                {
+                    r.Path, r.Verdict.Level, r.Verdict.Score, kind = r.Verdict.Kind.ToString(), r.Sha256, r.ZoneId, r.Verdict.Findings
+                })
+            }, Output.Indented));
+        }
+        else
+        {
+            foreach (var item in flagged)
+            {
+                Console.WriteLine($"{item.Verdict.Level.ToUpperInvariant(),-10} {item.Verdict.Score,3}  {item.Path}");
+                foreach (var finding in item.Verdict.Findings)
+                    Console.WriteLine($"{"",16}+{finding.Weight,-3} {finding.Code}: {finding.Detail}");
+            }
+            Console.WriteLine($"{seen} files, {inspected} inspected, {flagged.Count} flagged, {unreadable} unreadable. Nothing was run or moved.");
+        }
+        return flagged.Count > 0 ? 3 : 0;
+    }
+
+    /// <summary>Inspects a file or a folder in place. Nothing is run, moved or changed.</summary>
+    public static ScanResult ScanFiles(string target)
     {
         if (!OperatingSystem.IsWindows())
             throw new InvalidOperationException("Scanning requires Windows.");
@@ -40,29 +71,8 @@ internal static class ShieldCommands
             }
         }
 
-        var flagged = results.Where(r => r.Verdict.Level != "clean").OrderByDescending(r => r.Verdict.Score).ToList();
-        if (json)
-        {
-            Console.WriteLine(JsonSerializer.Serialize(new
-            {
-                files = seen, inspected = results.Count, unreadable,
-                flagged = flagged.Select(r => new
-                {
-                    r.Path, r.Verdict.Level, r.Verdict.Score, kind = r.Verdict.Kind.ToString(), r.Sha256, r.ZoneId, r.Verdict.Findings
-                })
-            }, Output.Indented));
-        }
-        else
-        {
-            foreach (var item in flagged)
-            {
-                Console.WriteLine($"{item.Verdict.Level.ToUpperInvariant(),-10} {item.Verdict.Score,3}  {item.Path}");
-                foreach (var finding in item.Verdict.Findings)
-                    Console.WriteLine($"{"",16}+{finding.Weight,-3} {finding.Code}: {finding.Detail}");
-            }
-            Console.WriteLine($"{seen} files, {results.Count} inspected, {flagged.Count} flagged, {unreadable} unreadable. Nothing was run or moved.");
-        }
-        return flagged.Count > 0 ? 3 : 0;
+        return new(seen, results.Count, unreadable,
+            results.Where(r => r.Verdict.Level != "clean").OrderByDescending(r => r.Verdict.Score).ToList());
     }
 
     public static int Journal(string[] flags)

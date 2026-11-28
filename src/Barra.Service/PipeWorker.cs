@@ -9,7 +9,8 @@ using Microsoft.Extensions.Logging;
 /// Read-only status over a local named pipe. Everything a caller sends is untrusted: a malformed, slow or
 /// disconnected caller costs one bounded exchange and can never stop the service.
 /// </summary>
-internal sealed class PipeWorker(RuntimeOptions options, MonitorState state, ILogger<PipeWorker> logger) : BackgroundService
+internal sealed class PipeWorker(RuntimeOptions options, MonitorState state, DetectionLog detections,
+    ILogger<PipeWorker> logger) : BackgroundService
 {
     private const int Instances = 4;
 
@@ -63,6 +64,37 @@ internal sealed class PipeWorker(RuntimeOptions options, MonitorState state, ILo
         }
     }
 
+    /// <summary>
+    /// The detections this caller may be told about. Windows says who is on the other end of the pipe: the
+    /// service borrows the caller's identity for the length of one token query and touches nothing while it
+    /// holds it. The client connects at identification level, which allows exactly that and no more.
+    /// A caller that cannot be identified is told nothing by name.
+    /// </summary>
+    private (Detection[] Items, long Latest) Visible(NamedPipeServerStream pipe, long after)
+    {
+        string? caller = null;
+        bool administrator = false;
+        try
+        {
+            pipe.RunAsClient(() =>
+            {
+                using var identity = WindowsIdentity.GetCurrent();
+                caller = identity.User?.Value;
+                // True only for an elevated administrator. Under UAC an administrator's ordinary programs,
+                // the tray agent included, hold a filtered token and are treated as that user alone.
+                administrator = new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+            or System.Security.SecurityException or System.ComponentModel.Win32Exception)
+        {
+            caller = null;
+            administrator = false;
+        }
+        // The development console runs as the developer and watches one temporary folder that has no owner.
+        return detections.Read(caller, administrator || options.ConsoleMode, after);
+    }
+
     private async Task ServeAsync(NamedPipeServerStream pipe, CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -78,7 +110,13 @@ internal sealed class PipeWorker(RuntimeOptions options, MonitorState state, ILo
                 var snapshot = supported ? state.Current : null;
                 var error = snapshot is not null ? null
                     : supported ? "Health snapshot is not ready yet." : "Unsupported request.";
-                await Protocol.WriteAsync(pipe, new Reply(Product.SchemaVersion, request.RequestId, snapshot, error), deadline.Token);
+                var reply = new Reply(Product.SchemaVersion, request.RequestId, snapshot, error);
+                if (supported && request.After is { } after)
+                {
+                    var (items, latest) = Visible(pipe, after);
+                    reply = reply with { Detections = items, Latest = latest };
+                }
+                await Protocol.WriteAsync(pipe, reply, deadline.Token);
                 await pipe.ReadExactlyAsync(new byte[1], deadline.Token);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)

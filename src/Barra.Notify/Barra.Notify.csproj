@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Barra.Core\Barra.Core.csproj" />
+  </ItemGroup>
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>0xBARRA-notify</AssemblyName>
+    <Version>5.0.0</Version>
+    <Product>0xBARRA</Product>
+    <AssemblyTitle>0xBARRA file shield</AssemblyTitle>
+    <ApplicationIcon>..\..\packaging\barra.ico</ApplicationIcon>
+  </PropertyGroup>
+</Project>
