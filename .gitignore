@@ -10,7 +10,6 @@
 *.evtx
 *.log
 *.zip
-lab-attestation*.json
 
 # .NET build and packaging output
 **/bin/
