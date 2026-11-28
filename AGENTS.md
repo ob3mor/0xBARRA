@@ -10,17 +10,17 @@ The CommandShield telemetry lab (Elastic, Sysmon, EQL rules, Python tooling) was
 
 ## Safety and evidence
 
-Use only disposable isolated Windows lab systems for policy changes. Inspect support and current effective state, and save the exact baseline before changing anything. Audit precedes enforcement. Preserve recovery administrator access and demonstrate rollback. Do not install the service, apply hardening or create firewall rules on the host workstation. Read-only commands are fine there: `scan`, `Harden.ps1 -Action Preview`, the development console and `Verify-Console.ps1`, which works only inside a temporary folder.
+The product installs on real PCs and servers: its scripts need an elevated administrator and `-ConfirmChange`, nothing more. The rules in this paragraph are for developing and testing it. Use only disposable isolated Windows lab systems for policy changes. Inspect support and current effective state, and save the exact baseline before changing anything. Audit precedes enforcement. Preserve recovery administrator access and demonstrate rollback. Do not install the service, apply hardening or create firewall rules on the host workstation. Read-only commands are fine there: `scan`, `Harden.ps1 -Action Preview`, the development console and `Verify-Console.ps1`, which works only inside a temporary folder.
 
 No malware and no uncontrolled offensive execution. Test samples are inert: text with a deceptive name, or a header with no code. Assemble script-pattern samples from fragments at run time so that no source file or build output contains a contiguous live payload.
 
 The service runs as LocalSystem inside folders that standard users control. Any change to how it opens, moves, deletes or restores a file must keep the handle-based checks described in docs/THREAT_MODEL.md and must add a test.
 
-Never commit secrets, private keys, quarantined files, raw endpoint exports or personal information. Never present a unit test or development-console check as evidence of installed-service behaviour or Windows enforcement. Record command, environment, result and NOT RUN checks in docs/VERIFICATION.md. No fabricated screenshots, CI results, invitations or sign-offs.
+Never commit secrets, private keys, quarantined files, raw endpoint exports or personal information. Never present a unit test or development-console check as evidence of installed-service behaviour or Windows enforcement. That evidence comes from `tests/acceptance/Run-Acceptance.ps1`, which installs the published executable in a disposable VirtualBox guest with no network adapter and returns the guest to its snapshot. Rerun it after any change to the service, the tray agent, the installer or `Harden.ps1`. Record command, environment, result and NOT RUN checks in docs/VERIFICATION.md. No fabricated screenshots, CI results, invitations or sign-offs.
 
 ## Required checks
 
-Run on Windows 11 with the .NET 10 SDK:
+Run on Windows with the .NET 10 SDK:
 
 ```text
 dotnet restore 0xBARRA.sln --locked-mode

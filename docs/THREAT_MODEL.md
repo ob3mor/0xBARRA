@@ -26,14 +26,39 @@ A privileged process that moves files out of a folder a user controls is a class
 - **Parsing.** Reads are bounded: 256 KB of content per file, 512 KB per feed, 64 KB per pipe reply. All script patterns use the linear-time regular expression engine, so a crafted file cannot stall the service.
 - **Resource limits.** At most 4096 pending files, 24 inspections per quarter second, 1000 held items and 256 MB per item. Work a limit pushes out is counted as skipped and the folder is swept again once the queue drains, so flooding a folder delays inspection but does not cancel it. A full quarantine is reported as a degraded status.
 - **Pipe.** Read-only, one request type, one-second deadline, strict JSON with unknown fields rejected. The client checks that the pipe is owned by SYSTEM before trusting a reply. If another process takes the pipe name first, status is unavailable and the shield keeps running.
+- **Ending a process.** The service ends processes as LocalSystem, so what it may be aimed at matters. Before anything is ended, the flagged file is opened again without following a link. It must still be inside the watched folder and must still hash to what was inspected. Processes are then matched to the identity of that open file, its volume and file index, and to its SHA-256, never to a name or a path. Only program files on a local disk are opened for that comparison, so the service is never made to sign in to another computer. One handle is held on the process from the first look until it has ended, so it cannot be exchanged for another with the same number. Processes that run as LocalSystem, LocalService or NetworkService are left alone.
+
+  What remains: a user who can write to a watched folder can get a program that runs from that folder ended, by renaming its file to something the shield flags. That reaches another user's program only when it is run out of a folder both can write, such as the Public Desktop, where the same user could already replace the file. The processes a flagged program started are ended with it, including a browser or an installer it opened.
+- **Who is asking.** When a caller asks for detections, the service has Windows identify the other end of the pipe. It borrows the caller's identity for one token query, at identification level, and opens no file and no registry key while it holds it. A caller that cannot be identified is told nothing by name.
 - **Staying up.** An unexpected error in a worker is logged and the worker continues. If the process is killed, Windows restarts it.
+
+## The notification agent
+
+`0xBARRA-notify.exe` is the one part that runs as the signed-in user. Windows starts it at sign-in from the machine-wide Run key, which only administrators can write, out of a Program Files folder that standard users cannot change. It is never elevated: the installer registers it and does not start it.
+
+- **Input.** One thing only: the service's reply, read through the same client code as the dashboard, which trusts a reply only from a pipe owned by SYSTEM. A process that squats the pipe name is ignored.
+- **Output.** A tray icon and Windows notifications. A notification names a quarantined file only when the service listed it for this user. The name is chosen by whoever made the file, so control characters and the invisible direction marks used to disguise an extension are stripped before it is shown, and a long name keeps its start and its real ending. The agent writes no file and no registry value, and opens no network connection.
+- **What it can start.** The dashboard in its own folder, when the user asks. The path is fixed relative to the agent's executable. Nothing in a snapshot, a file or the registry chooses what runs.
+- **If it is killed or exits.** Nothing else changes. A user can close their own agent, and the shield and policy keep working. It is a convenience, not a control.
+- **Shared computers.** A user is notified about their own files and about files in the Public folders, and not about another user's. Counters are still the same for every caller. The installer leaves the agent off on Windows Server unless an administrator turns it on, because a server's users rarely expect a tray program.
+
+## The dashboard
+
+The dashboard reads the same reply as the agent. Three parts of it change something, and only on a terminal that runs as administrator:
+
+- **Quarantine** restores or deletes a held file, the way the `quarantine` commands do, by working on the protected state folder directly.
+- **Protection** writes `settings.json` through `SettingsStore`: under `admin.lock`, validated, refusing Basic with enforcement or with an unrestored firewall receipt, and keeping the watch folders. These are the rules of `Set-Settings.ps1`.
+- **Hardening** starts the installed `admin\Harden.ps1` with a fixed set of arguments. The script path is fixed relative to the state folder, inside the installation that only administrators can write, and `cmd.exe` and `powershell.exe` are started by full path from the system folder. Nothing in a snapshot or a file chooses what runs.
+
+Windows permits all three only to administrators, because of the permissions on the state and installation folders, not because the dashboard hides the pages. Nothing is changed through the pipe, and a standard user's dashboard offers none of them.
 
 One check is weaker than it could be. A watched folder is accepted when no part of its path is a link at the time it is checked, and its real location is then read from a handle. A user who swaps a parent folder for a link in the instant between those two steps could point the shield at another folder. The effect would be that the shield inspects that folder too.
 
 ## What it cannot do
 
 - **It can lose a race.** The shield learns about a file from change notifications and waits about a second for writing to finish. A file launched in that window runs. This was measured on the test VM: a deceptive program started in the same instant it was written ran, and the file was removed one second later. Started three seconds after being written, it was already gone. Enforced AppLocker policy is the control that closes this gap, because it decides at launch.
-- **A running program cannot be taken.** Windows does not allow the file behind a running process to be deleted. The shield retries for about two minutes and then counts the file as skipped.
+- **A flagged program that is running is ended, and that can be wrong.** Windows does not allow the file behind a running process to be deleted, so where the policy says quarantine, the shield ends the processes running from that file, with the processes they started, and then takes the file. The verdict comes from the same static evidence as any quarantine, so a legitimate program that matches a pattern is closed without warning and unsaved work in it is lost. Restoring the file allowlists it. `Set-Settings.ps1 -LeaveRunning` turns the ending off: the shield then records the file as in use, tells its owner, shows a degraded status, and takes the file when the program exits.
+- **It cannot end everything.** A process that Windows protects, and a flagged file loaded as a library inside another program, are not ended. The file is then reported as in use and looked at again: after 2 seconds, then every 30 seconds, then every five minutes, until it can be taken.
 - **It reads, it does not understand.** There is no emulation or sandbox. Malware that looks like an ordinary signed or unremarkable program is not flagged unless its hash is in the signed feed. A legitimate tool that matches a pattern is flagged: restore it.
 - **Signatures.** Only embedded signatures are checked, with no revocation check and no network. Catalog-signed files count as unsigned. A stolen but valid certificate counts as trusted.
 - **Coverage.** Watched folders are each profile's Downloads, Desktop, Documents, OneDrive Desktop and Documents, local Temp and Startup, plus the Public folders and common Startup. A file saved elsewhere is not inspected. Cloud placeholder files are skipped rather than downloaded.
@@ -54,5 +79,7 @@ Nothing leaves the computer. The service opens no network connection and has no 
 | Detection journal: path, SHA-256, size, score, finding codes | `state\shield\journal.jsonl`, at most about 2 MB | Administrators |
 | Quarantined file and receipt | `state\shield\quarantine` | Administrators |
 | Windows event log entry on quarantine | Application log | Any local user. Contains the level and score only, no path |
+| Recent detections: file name, a folder label such as Downloads, level and the strongest finding. No full path and no hash | Service memory, the last 200, gone when the service restarts. Sent over the status pipe on request | The user whose profile folder held the file. Every user for a file in a Public folder, which every user can list anyway. Elevated administrators for all, including folders added in settings, which have no owner |
+| Notification on quarantine | Shown by the agent, then kept by Windows in the notification centre | The signed-in user, for the detections above that the service listed for them |
 
 Clean files leave no record. Script contents, command lines, process events and network activity are never recorded.
