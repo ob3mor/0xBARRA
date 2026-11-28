@@ -12,6 +12,8 @@
 
 A new installation starts in Basic with the shield in `audit`. Run in audit first, read `0xBARRA shield log`, then move to Balanced.
 
+**A flagged program that is already running.** Wherever the table says a file is quarantined, a program that is running from that file is ended first, with the processes it started, and the file is then taken. This is on by default and never applies in `audit` or in Basic, which move nothing. `Set-Settings.ps1 -LeaveRunning` turns it off: the shield then reports the program, waits, and takes the file when the program exits. A program is matched by the identity of its file, not by its name, so another program with the same name is not touched.
+
 | Capability | Basic | Balanced | Strict |
 | --- | --- | --- | --- |
 | Signed SHA-256 indicator | Match is recorded | File is quarantined | File is quarantined |
@@ -65,4 +67,4 @@ Three rules are deliberately narrow, each because a scan of installed software s
 
 The ASR rules cover Office child processes, Office-created executables, obfuscated scripts, script-launched downloads, executable mail content, PsExec and WMI process creation, unsigned programs from USB, Win32 calls from macros and WMI persistence. Rules that depend on Microsoft cloud reputation are left out, because this product is offline.
 
-Hardening never weakens a setting: a rule that already blocks stays as it is. It leaves an existing local AppLocker policy untouched, and refuses to run on a domain-joined, Entra-joined or MDM-managed computer.
+Hardening never weakens a setting: a rule that already blocks stays as it is. It leaves an existing local AppLocker policy untouched. On a domain-joined, Entra-joined or MDM-managed computer it stops unless `-AllowManaged` is given, because central policy can override local policy.
