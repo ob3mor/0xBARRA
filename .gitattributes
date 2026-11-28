@@ -1,5 +1,12 @@
 * text=auto
 *.md text eol=lf
 *.yml text eol=lf
+# Windows runs these, and they are packed into the bundle as checked out. Without a fixed ending the
+# bundle's scripts, and so its checksums, would depend on the Git settings of whoever builds it.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+*.psd1 text eol=crlf
 *.png binary
 *.ico binary
