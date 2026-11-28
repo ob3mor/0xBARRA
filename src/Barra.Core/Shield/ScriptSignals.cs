@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -63,6 +64,13 @@ internal static class ScriptSignals
             findings.Add(new("encoded-script", 30, "Script Encoder output hides the source"));
 
         var text = Normalize(head, binary: extension == ".lnk");
+        // In a shortcut each string is preceded by its length as a 16-bit number, and in the raw reading above
+        // that number is just another character. A length of 38, 59 or 124 is '&', ';' or '|', exactly where
+        // the shell rules stop, between the program name and its switches. So the argument string is also
+        // read the way Windows reads it, by structure, and judged as the command line it will become.
+        if (extension == ".lnk" && Clean(ShortcutArguments(head)) is { Length: > 0 } arguments)
+            text += (text.Contains("powershell", StringComparison.Ordinal) || text.Contains("pwsh", StringComparison.Ordinal)
+                ? " powershell " : " ") + arguments;
         if (kind == FileKind.Shortcut)
         {
             if (extension == ".lnk" && Interpreter.Match(text) is { Success: true } target)
@@ -107,7 +115,51 @@ internal static class ScriptSignals
             raw = Encoding.Unicode.GetString(head[..(head.Length & ~1)]);
         else
             raw = Encoding.UTF8.GetString(head);
+        return Clean(raw);
+    }
 
+    /// <summary>
+    /// The COMMAND_LINE_ARGUMENTS string of a shell link, located through the header flags as MS-SHLLINK
+    /// lays it out. Empty when the file is not a link, has no arguments, or is cut short or malformed.
+    /// </summary>
+    internal static string ShortcutArguments(ReadOnlySpan<byte> head)
+    {
+        const uint HasIdList = 0x01, HasLinkInfo = 0x02, HasArguments = 0x20, IsUnicode = 0x80;
+        if (head.Length < 78 || BinaryPrimitives.ReadUInt32LittleEndian(head) != 0x4C)
+            return "";
+        var flags = BinaryPrimitives.ReadUInt32LittleEndian(head[20..]);
+        if ((flags & HasArguments) == 0)
+            return "";
+        long offset = 76;
+        if ((flags & HasIdList) != 0)
+            offset += 2 + BinaryPrimitives.ReadUInt16LittleEndian(head[76..]);
+        if ((flags & HasLinkInfo) != 0)
+        {
+            if (offset + 4 > head.Length)
+                return "";
+            offset += BinaryPrimitives.ReadUInt32LittleEndian(head[(int)offset..]);
+        }
+        int width = (flags & IsUnicode) != 0 ? 2 : 1;
+        foreach (var field in new uint[] { 0x04, 0x08, 0x10, HasArguments }) // name, relative path, working directory
+        {
+            if ((flags & field) == 0)
+                continue;
+            if (offset + 2 > head.Length)
+                return "";
+            long size = BinaryPrimitives.ReadUInt16LittleEndian(head[(int)offset..]) * width;
+            offset += 2;
+            if (field == HasArguments)
+            {
+                var bytes = head[(int)offset..(int)Math.Min(head.Length, offset + size)];
+                return width == 2 ? Encoding.Unicode.GetString(bytes[..(bytes.Length & ~1)]) : Encoding.Latin1.GetString(bytes);
+            }
+            offset += size;
+        }
+        return "";
+    }
+
+    private static string Clean(string raw)
+    {
         var text = new StringBuilder(raw.Length);
         bool space = false;
         foreach (var c in raw)

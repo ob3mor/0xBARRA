@@ -2,10 +2,15 @@ using System.Runtime.Versioning;
 
 namespace Barra.Core;
 
-public sealed record ShieldContext(string Mode, string Profile, IReadOnlySet<string> Blocked);
+public sealed record ShieldContext(string Mode, string Profile, IReadOnlySet<string> Blocked, bool StopRunning = false);
 
+/// <summary>
+/// InUse means the policy said quarantine and Windows would not let the file go, because a program started
+/// from it is running and could not be ended. Nothing was taken, and the caller should try again.
+/// Stopped is how many running processes were ended to take the file.
+/// </summary>
 public sealed record Inspection(string Path, long Size, string? Sha256, int? ZoneId, Verdict Verdict,
-    ShieldAction Action = ShieldAction.None, Guid? Quarantine = null);
+    ShieldAction Action = ShieldAction.None, Guid? Quarantine = null, bool InUse = false, int Stopped = 0);
 
 /// <summary>
 /// Inspects a file where it lies and, when the policy says so, moves it into quarantine before anyone runs it.
@@ -66,6 +71,7 @@ public sealed class FileShield(ShieldStore store)
             return inspection;
 
         Guid? held = null;
+        int stopped = 0;
         var label = "audit";
         if (action == ShieldAction.Quarantine && inspection.Sha256 is null)
         {
@@ -74,10 +80,65 @@ public sealed class FileShield(ShieldStore store)
         }
         else if (action == ShieldAction.Quarantine)
         {
-            held = store.Capture(inspection.Path, root, inspection.Sha256!, inspection.Verdict, inspection.ZoneId).Id;
-            label = "quarantine";
+            try
+            {
+                held = store.Capture(inspection.Path, root, inspection.Sha256!, inspection.Verdict, inspection.ZoneId).Id;
+                label = "quarantine";
+            }
+            catch (FileInUseException)
+            {
+                // A program started from this file is running, so Windows will not let it be deleted.
+                stopped = context.StopRunning ? StopPrograms(inspection, root) : 0;
+                for (int attempt = 0; stopped > 0 && held is null && attempt < 20; attempt++)
+                {
+                    try
+                    {
+                        held = store.Capture(inspection.Path, root, inspection.Sha256!, inspection.Verdict, inspection.ZoneId).Id;
+                        label = "quarantine";
+                    }
+                    catch (FileInUseException)
+                    {
+                        Thread.Sleep(150); // Windows lets go of a program's file a moment after the process ends
+                    }
+                }
+                if (stopped > 0)
+                    Record("terminated", inspection, null);
+                if (held is null)
+                {
+                    // Nothing was taken. The journal says why the file is still there, and the caller tries again.
+                    Record("in-use", inspection, null);
+                    return inspection with { Action = action, InUse = true, Stopped = stopped };
+                }
+            }
         }
 
+        Record(label, inspection, held);
+        return inspection with { Action = action, Quarantine = held, Stopped = stopped };
+    }
+
+    /// <summary>
+    /// Ends the processes running from the flagged file. Before anything is ended, the file is opened again
+    /// without following a link, and it must still be inside the watched folder and still hash to what was
+    /// inspected. The processes are then matched to the identity of that open file, not to its path, so a
+    /// file swapped in after the inspection cannot aim this at another program.
+    /// </summary>
+    private static int StopPrograms(Inspection inspection, string root)
+    {
+        try
+        {
+            using var handle = NativeFiles.Open(inspection.Path, capture: false);
+            if (!NativeFiles.IsUnder(NativeFiles.FinalPath(handle), root) || NativeFiles.Sha256(handle) != inspection.Sha256)
+                return 0;
+            return NativeFiles.Identity(handle) is { } identity ? RunningPrograms.Stop(identity, inspection.Sha256!) : 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+
+    private void Record(string label, Inspection inspection, Guid? held)
+    {
         // A file left in place raises a change event on every write, so record each distinct content once.
         // A quarantine is always recorded: the same file arriving again is a new event.
         var key = $"{label}|{inspection.Path}|{inspection.Sha256}";
@@ -86,7 +147,7 @@ public sealed class FileShield(ShieldStore store)
             if (recorded.Count >= 4096)
                 recorded.Clear();
             if (!recorded.Add(key) && held is null)
-                return inspection with { Action = action };
+                return;
         }
         try
         {
@@ -97,6 +158,5 @@ public sealed class FileShield(ShieldStore store)
         {
             // The file is already safely held and has a receipt. A journal that cannot be written must not hide that.
         }
-        return inspection with { Action = action, Quarantine = held };
     }
 }

@@ -6,9 +6,10 @@ using Microsoft.Extensions.Logging;
 
 [assembly: SupportedOSPlatform("windows")]
 
-if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+// Build 17763 is Windows 10 version 1809 and Windows Server 2019, the first with the delete-by-handle call the shield uses.
+if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763))
 {
-    Console.Error.WriteLine("Windows 11 is required.");
+    Console.Error.WriteLine("Windows 10 version 1809, Windows 11 or Windows Server 2019 or later is required.");
     return 2;
 }
 
@@ -38,6 +39,7 @@ builder.Services.AddSingleton(options);
 builder.Services.AddSingleton<MonitorState>();
 builder.Services.AddSingleton<PolicyState>();
 builder.Services.AddSingleton<ShieldCounters>();
+builder.Services.AddSingleton<DetectionLog>();
 builder.Services.AddHostedService<MonitorWorker>();
 builder.Services.AddHostedService<ShieldWorker>();
 builder.Services.AddHostedService<PipeWorker>();
