@@ -48,6 +48,28 @@ Supported: Windows 10 version 1809 and later, Windows 11, Windows Server 2019 an
 
 Every script that changes the computer must run in an elevated 64-bit Windows PowerShell and needs `-ConfirmChange`. Without that flag it explains itself and changes nothing. Before you start on a computer that matters, make sure you have an administrator account you can sign in with, and on a server a backup or snapshot.
 
+### In one line, from GitHub
+
+In an elevated PowerShell (right-click PowerShell, *Run as administrator*):
+
+```powershell
+irm https://github.com/ob3mor/0xBARRA/releases/latest/download/setup.ps1 | iex
+```
+
+`setup.ps1` downloads `0xBARRA.exe` from the latest release into a new folder only administrators and SYSTEM can write, refuses it unless its SHA-256 matches the `SHA256SUMS.txt` published with the release, says what it will do and waits for you to type YES. Then it runs the same `admin\Install.ps1` as below and deletes the download. The hash comes from the same release, so it catches a damaged download but trusts GitHub. The executable is not code-signed.
+
+From a script, pass the answer instead of typing it. `-Version v5.0.0` pins a release, and `-Notifications On|Off` is passed to the installer:
+
+```powershell
+& ([scriptblock]::Create((irm https://github.com/ob3mor/0xBARRA/releases/latest/download/setup.ps1))) -ConfirmChange
+```
+
+Offline, with an executable you copied yourself: `.\setup.ps1 -Executable .\0xBARRA.exe -Sha256 <hash> -ConfirmChange`. To fetch and check without installing: `-DownloadOnly`.
+
+This works only while the repository is public. On a private repository GitHub answers 404 and `setup.ps1` says so. It refuses to install over an installed copy and prints the upgrade step instead.
+
+### From the executable
+
 ```powershell
 .\0xBARRA.exe --extract C:\Barra
 ```

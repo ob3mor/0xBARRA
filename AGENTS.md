@@ -1,6 +1,6 @@
 # 0xBARRA contributor instructions
 
-Read README.md, docs/ARCHITECTURE.md, docs/THREAT_MODEL.md and docs/VERIFICATION.md before editing. Verify origin is exactly https://github.com/ob3mor/Threate-WIN-Hunter. Preserve existing work and dependencies.
+Read README.md, docs/ARCHITECTURE.md, docs/THREAT_MODEL.md and docs/VERIFICATION.md before editing. Verify origin is exactly https://github.com/ob3mor/0xBARRA (renamed from Threate-WIN-Hunter on 2026-11-29; GitHub redirects the old address). Preserve existing work and dependencies.
 
 ## Collaboration
 

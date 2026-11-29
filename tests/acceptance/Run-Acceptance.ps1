@@ -91,9 +91,11 @@ foreach ($file in $progress, $Serial) { if (Test-Path -LiteralPath $file) { Remo
 # The guest locks the files a virtual disc names for as long as it runs, so it gets copies.
 Copy-Item -LiteralPath (Get-Item -LiteralPath $Executable).FullName -Destination (Join-Path $Pad '0xBARRA.exe') -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Accept.ps1') -Destination (Join-Path $Pad 'Accept.ps1') -Force
+# The one-line installer, tested offline in the final phase.
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\..\packaging\Setup.ps1') -Destination (Join-Path $Pad 'Setup.ps1') -Force
 $viso = Join-Path $Pad 'Accept.viso'
 $descriptor = "--iprt-iso-maker-file-marker-bourne-sh $([guid]::NewGuid()) --volume-id=BarraQA --udf --joliet`n" +
-    "'/0xBARRA.exe=$(Join-Path $Pad '0xBARRA.exe')'`n'/Accept.ps1=$(Join-Path $Pad 'Accept.ps1')'`n"
+    "'/0xBARRA.exe=$(Join-Path $Pad '0xBARRA.exe')'`n'/Accept.ps1=$(Join-Path $Pad 'Accept.ps1')'`n'/Setup.ps1=$(Join-Path $Pad 'Setup.ps1')'`n"
 [IO.File]::WriteAllText($viso, $descriptor, [Text.Encoding]::ASCII)
 Write-Step ("release sha256 " + (Get-FileHash -LiteralPath (Join-Path $Pad '0xBARRA.exe')).Hash)
 
