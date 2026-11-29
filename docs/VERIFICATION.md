@@ -157,7 +157,7 @@ NOT RUN:
 
 - A person pressing keys in the interactive dashboard on the installed product, and its live alerts there.
 - The Hardening page. Nothing started `Harden.ps1` from the dashboard, on a VM or on the workstation. That includes Restore, which was changed after review to pass the snapshot id that `Harden.ps1` requires. The script itself is covered by the hardening checks in sections 1 to 3, started from PowerShell.
-- The Scan page, beyond being drawn.
+- The Scan page on the installed product. In the development console on the workstation it scanned a folder of inert samples for the screenshot and flagged two of four.
 - Stepping through Basic on the Protection page, which was changed after review to give enforcement back when another profile is chosen. It has no test.
 - `--state` being refused without `--dev`, beyond one try by hand on the workstation.
 - The bell's taskbar flash, which depends on the terminal's own setting.
@@ -274,6 +274,6 @@ Found by reading the 4.0.0 code.
 | Code signing and release provenance. Builds are unsigned, and the hash `setup.ps1` checks comes from the same release as the executable | NOT RUN |
 | CI. GitHub did not start the workflow because of an account billing block, so the checks have run on one workstation and its three VMs only | NOT RUN |
 
-The executable used for the VM runs was built from this source tree before this page, the README and the evidence files were written. No file under `src`, `packaging`, `tests` or `examples` was changed after it was built. The documentation is packed into the bundle, so the committed tree builds an executable with a different hash and the same code and scripts. Any later change to the service, the tray agent, the installer or `Harden.ps1` makes these runs out of date until they are repeated.
+The executable used for the VM runs was built from this source tree before this page, the README and the evidence files were written. After it was built, two files outside the bundle changed and nothing inside it: `tests/acceptance/Accept.ps1` got the refusal-check fix described above, before the three complete runs, and `packaging/Setup.ps1` was rewritten with CRLF line endings, which is how a checkout writes it. The `setup.ps1` the guests ran and the one published with the release are the same bytes, SHA-256 `B9C5C0959B58357634C98BDDDC69F909A1EF6084C679446F07222047C197EF5B`. The documentation is packed into the bundle, so the committed tree builds an executable with a different hash and the same code and scripts. Any later change to the service, the tray agent, the installer or `Harden.ps1` makes these runs out of date until they are repeated.
 
 Independent peer review by a teammate is pending. The code review mentioned above was done by a second automated reviewer, not a person.
