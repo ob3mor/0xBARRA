@@ -2,9 +2,9 @@
 
 This page separates what was run from what was not. A unit test or a development-console check is not evidence that the installed service protects a real profile or that Windows enforces a policy, so those are recorded separately from the virtual machine run.
 
-## Version 5.0.0 · 2026-11-28
+## Version 5.0.0 · 2026-11-29
 
-The same executable was installed on three isolated VirtualBox guests: Windows 11, Windows Server 2022 and Windows 10. Its SHA-256 is `D7463630854285AE6D545FA8C62EDE7208C04BA254B0E153E9F70ECDC2D5B6F6`. Each guest has one virtual CPU, 4 GB RAM, no network adapter and Microsoft Defender active, and is not domain joined. A temporary snapshot was taken before each run and restored afterwards, so each guest was left as it was found.
+The same executable was installed on three isolated VirtualBox guests: Windows 11, Windows Server 2022 and Windows 10. Its SHA-256 is `526C18B85F1BFFD03EB3E83CA52F06206447914BFC020CFF8AE1535B482D651F`, and it is the file published as release v5.0.0. Each guest has one virtual CPU, 4 GB RAM, no network adapter and Microsoft Defender active, and is not domain joined. A temporary snapshot was taken before each run and restored afterwards, so each guest was left as it was found.
 
 The runs are reproducible: `tests/acceptance/Accept.ps1` runs elevated inside the guest, and `tests/acceptance/Run-Acceptance.ps1` drives it from the host, exactly as both are in the repository. The three commands, run one after another on the workstation:
 
@@ -20,27 +20,28 @@ The runs are reproducible: `tests/acceptance/Accept.ps1` runs elevated inside th
 
 Environment: Windows 11 Pro build 26200, Defender real-time and tamper protection on. Output: [evidence/vm-acceptance-windows11.txt](evidence/vm-acceptance-windows11.txt). The notification: [evidence/notification-windows11.png](evidence/notification-windows11.png).
 
-**Result: 85 checks passed, none failed**, in one run on one guest: the full acceptance (65 checks), a guest restart and the checks after boot (10), then reinstalling, the `.cmd` wrappers, repair, an install as SYSTEM and full removal (10).
+**Result: 89 checks passed, none failed**, in one run on one guest: the full acceptance (65 checks), a guest restart and the checks after boot (10), then reinstalling, the `.cmd` wrappers, repair, an install as SYSTEM, the one-line installer and full removal (14).
 
 | Area | What was observed |
 | --- | --- |
+| One-line installer, offline | `setup.ps1` from the repository was run against the release executable on the disc, since the guest has no network. Without a YES and non-interactive it installed nothing and left no folder. With a wrong `-Sha256` it refused and left nothing. In its scripted one-line form, `& ([scriptblock]::Create(...)) -Executable ... -Sha256 ... -ConfirmChange`, it checked the hash, installed in 82 seconds, the service came up online in Basic and audit, the tray agent was registered, and its download folder was gone. Run again over the installed copy it refused, said how to upgrade, and the service stayed online |
 | Running program is stopped | A copy of `ping.exe` under a deceptive name was started from Downloads before the shield reached it. The shield ended it one second later, quarantined the file, and journaled `terminated` and `quarantine`. The dashboard listed it as `stopped`. A second copy of `ping.exe` under an ordinary name, running from a folder the shield does not watch, kept running |
-| Running program with `-LeaveRunning` | With stopping turned off, the same program was journaled as `in-use`, status went `degraded`, the file stayed while it ran, and it was quarantined one second after the script ended the process |
+| Running program with `-LeaveRunning` | With stopping turned off, the same program was journaled as `in-use`, status went `degraded`, the file stayed while it ran, and it was quarantined half a second after the script ended the process |
 | Fleet view | `Fleet.ps1` returned one row for this computer that matched the service's own status, listed all 12 held files, refused to change settings without `-ConfirmChange`, and with it reported `changed` once the service followed. Over PowerShell remoting on the loopback it returned the same row |
-| Settings from the dashboard | As administrator, `tui --snapshot --view protection --keys "left enter y"` changed the profile from strict to balanced. The settings file kept its watch folder, process review, interval and stopping, and the service followed in 2.7 seconds |
+| Settings from the dashboard | As administrator, `tui --snapshot --view protection --keys "left enter y"` changed the profile from strict to balanced. The settings file kept its watch folder, process review, interval and stopping, and the service followed in 2.6 seconds |
 | Standard user's dashboard | The home menu listed only My files, Scan a folder and Help. The Protection and Hardening pages said they need an administrator, the same save keys saved nothing, and the settings file was byte-identical afterwards |
 | Tray agent | The installer registered it in the machine Run key and started it at once for the signed-in user, in that user's session with a limited token, not elevated. After the restart it was running again and Windows had registered its tray icon. `Set-Notifications.ps1 -State Off` removed the registration and ended the agent, `-State On` restored both, and `Install.ps1 -Notifications Off` left neither |
-| Notification | With the dashboard closed, a deceptive file written to Downloads was quarantined in 1.1 seconds and Windows showed "delivery-note.pdf.exe was quarantined. Taken from Downloads. Name ends in .pdf.exe. Ask an administrator if you need it back." |
+| Notification | With the dashboard closed, a deceptive file written to Downloads was quarantined in 1.3 seconds and Windows showed "delivery-note.pdf.exe was quarantined. Taken from Downloads. Name ends in .pdf.exe. Ask an administrator if you need it back." |
 | Whose file names | Three files were quarantined: one in the administrator's Downloads, one in the standard user's Downloads, one on the Public Desktop. The standard user's dashboard listed their own file and the Public Desktop one, did not list the administrator's, and showed no path. The elevated administrator's dashboard listed all three |
 | Quarantine from the dashboard | As administrator, `tui --snapshot --view quarantine --keys "enter y"` restored the selected held file: it was back at its path, its receipt read `restored`, and the shield left it alone. The same keys as the standard user changed nothing, and the frame asked for an administrator |
 | Reinstall and removal | After an uninstall, `Install.cmd` over the kept folder came back with the same profile, shield mode and 19 held files. `Remove.ps1 -RemoveData` deleted the folder. `Install.ps1` run from the installed folder re-registered that copy |
-| Install as SYSTEM | Run by a scheduled task as SYSTEM, the way a deployment tool does, `Install.ps1` finished in 22 seconds with exit code 0. The tray agent it started ran as the signed-in user, not as SYSTEM and not elevated |
+| Install as SYSTEM | Run by a scheduled task as SYSTEM, the way a deployment tool does, `Install.ps1` finished in 26 seconds with exit code 0. The tray agent it started ran as the signed-in user, not as SYSTEM and not elevated |
 | Standard user | Could run the agent's poll and every dashboard view, and could not list quarantine. Under enforced AppLocker the agent and the dashboard still started |
 | Shortcut made by Windows | A `.lnk` created through the Windows shell, pointing at PowerShell with a hidden window and an encoded command that only exits, was quarantined by 0xBARRA at block level (score 90) |
 | Extracted bundle | After `--extract`, only SYSTEM, administrators and the account that extracted it could write to the bundle folder |
 | `Install.cmd`, `Uninstall.cmd` | Answering anything but YES installed nothing. YES installed and started the service. `Uninstall.cmd` removed the service and the tray registration and kept the folder |
-| Install | `Install.ps1` refused without `-ConfirmChange`, then installed in 38 seconds, most of it the first start on a freshly booted guest. Service runs as LocalSystem, automatic start, restart actions set. State directory readable by SYSTEM and Administrators only |
-| Coverage | 9 folders watched at start. A new user's profile was picked up within 17 seconds, making 13. A folder added with `-WatchFolder` was watched 17 seconds later and a deceptive file in it was quarantined, and a folder inside Windows was refused |
+| Install | `Install.ps1` refused without `-ConfirmChange`, then installed in 83 seconds, most of it the first start on a freshly booted guest while Defender scanned the new runtime files. Service runs as LocalSystem, automatic start, restart actions set. State directory readable by SYSTEM and Administrators only |
+| Coverage | 9 folders watched at start. A new user's profile was picked up within a second, making 13. A folder added with `-WatchFolder` was watched 17 seconds later and a deceptive file in it was quarantined, and a folder inside Windows was refused |
 | Audit | A deceptive file was recorded in the journal and left in place |
 | Enforce | The file recorded during audit was taken as soon as enforcement was switched on. New deceptive files were quarantined about one second after arriving: in the administrator's Downloads, in another user's Downloads, on the Public Desktop, and when written by the standard user |
 | Detection types | A Windows program under a `.jpg` name, and an internet-marked unsigned file, were quarantined. An internet-marked Microsoft-signed file and ordinary `.exe`, `.txt` and `.cmd` files were kept |
@@ -52,20 +53,20 @@ Environment: Windows 11 Pro build 26200, Defender real-time and tamper protectio
 | Firewall | Apply created one outbound block rule, the service read it back as present, and Restore removed it. A batch with a 210-second indicator was removed by the service itself at expiry |
 | Hardening, Audit | 6 registry values, 9 ASR rules in audit and AppLocker Exe, Msi and Script rules in AuditOnly. The standard user could still run an unsigned program from a user-writable folder, and AppLocker logged event 8003 for it. Restore returned registry, ASR and AppLocker to the exact baseline |
 | Hardening, Enforce | 7 registry values, 9 ASR rules in block and AppLocker rules enabled. Windows refused the same unsigned program for the standard user with "This program is blocked by group policy" and logged event 8004. Windows programs, the 0xBARRA CLI and the administrator still worked. The standard user's PowerShell ran in ConstrainedLanguage mode. Windows Script Host refused to run a script. Restore returned the exact baseline and the program ran again |
-| Reboot | The service was running by itself after the reboot, settings and quarantine were intact, and a new deceptive file was quarantined in one second |
+| Reboot | The service was running by itself after the reboot, settings and quarantine were intact, and a new deceptive file was quarantined in 1.5 seconds |
 | Remove | `Remove.ps1` unregistered the service, removed the tray registration, ended the running agent and kept the state directory |
 
 **Measured, not pass or fail:**
 
-- *The race.* A deceptive program started in the same instant it was written did run, and the file was removed 0.9 seconds later. That sample exits by itself at once, so the shield did not have to end it. Started three seconds after being written, it was already gone. This is the known limit of a watcher. A program that is still running when the shield arrives is ended, and enforced AppLocker stops it from starting at all.
-- *Service cost* after the whole run: 3.8 seconds of CPU, 87 MB working set, 15 threads.
+- *The race.* A deceptive program started in the same instant it was written did run, and the file was removed 0.8 seconds later. That sample exits by itself at once, so the shield did not have to end it. Started three seconds after being written, it was already gone. This is the known limit of a watcher. A program that is still running when the shield arrives is ended, and enforced AppLocker stops it from starting at all.
+- *Service cost* after the whole run: 5.3 seconds of CPU, 84 MB working set, 14 threads.
 - *Status poll.* Every poll by the agent and the dashboard, as administrator and as a standard user, answered on the first try inside its 900 ms limit.
 
 ### 2. Installed on an isolated Windows Server 2022 VM
 
 Environment: Windows Server 2022 Standard Evaluation with Desktop Experience, build 20348. Output: [evidence/vm-acceptance-server2022.txt](evidence/vm-acceptance-server2022.txt). The notification: [evidence/notification-server2022.png](evidence/notification-server2022.png).
 
-**Result: 84 checks passed, none failed, and two could not be made.** Everything else in the Windows 11 table held on the server too. What differs:
+**Result: 88 checks passed, none failed, and two could not be made.** Everything else in the Windows 11 table held on the server too, including the four one-line installer checks. What differs:
 
 | Area | What was observed |
 | --- | --- |
@@ -74,7 +75,7 @@ Environment: Windows Server 2022 Standard Evaluation with Desktop Experience, bu
 | Agent when turned on | `Set-Notifications.ps1 -State On` registered it and started it at once in the signed-in session, not elevated. After the restart it ran again and the quarantine notification named the file |
 | Tray icon registration | NOT RUN on this guest. The script reads a list of tray icons that Windows 11 keeps and this Windows does not. The icon is in the tray in the screenshot |
 | Hardening | AppLocker and the nine ASR rules applied and enforced. A standard user was refused an unsigned program with "blocked by group policy", and Restore returned the exact baseline |
-| Speed | Install took 8 seconds, a quarantine about one second, the running program was ended and taken in one second, and the service was up 9 seconds after boot |
+| Speed | Install took 9 seconds, the one-line installer 22 seconds and the install as SYSTEM 9 seconds. A quarantine took about one second, the running program was ended and taken in one second, a killed service was back in 5.4 seconds, and the service was up 9 seconds after boot. It used 1.6 seconds of CPU and 69 MB after the whole run |
 
 Not covered by this server run: a domain-joined server, Server Core, Remote Desktop Services with several users signed in, server roles with their own service accounts, and `-WatchFolder` on a real share or upload folder (it was tested on a local folder).
 
@@ -86,21 +87,21 @@ Environment: Windows 10 Enterprise Evaluation, build 19045 (version 22H2). Outpu
 
 The guest's evaluation licence has expired. Windows then shuts the computer down about an hour after each boot, and the run fits inside that. It changes nothing the checks look at, and it is one more way this guest is not a licensed office PC.
 
-**Result: 84 checks passed, none failed, and one could not be made.** Everything else in the Windows 11 table held here too, including the fleet view over remoting. What differs:
+**Result: 88 checks passed, none failed, and one could not be made.** Everything else in the Windows 11 table held here too, including the fleet view over remoting and the four one-line installer checks. What differs:
 
 | Area | What was observed |
 | --- | --- |
 | Tray icon registration | NOT RUN on this guest, for the same reason as on the server. The icon is in the tray in the screenshot |
 | Notification | Windows 10 showed the same text in its own style, a dark banner above the clock |
-| Running program | Ended by the shield and quarantined 1.1 seconds after it was started, and the bystander kept running. With `-LeaveRunning` it was taken half a second after it exited |
+| Running program | Ended by the shield and quarantined 0.8 seconds after it was started, and the bystander kept running. With `-LeaveRunning` it was taken half a second after it exited |
 | Hardening | AppLocker and the nine ASR rules applied on Enterprise. A standard user was refused an unsigned program with "blocked by group policy", their PowerShell ran in ConstrainedLanguage mode, and Restore returned the exact baseline both times |
-| Speed | Install took 25 seconds, a new profile was picked up in 18 seconds, a quarantine about one second, a killed service was back in 5.6 seconds, and the install as SYSTEM took 11 seconds |
-| After the restart | The service started 33 seconds after boot, settings and 17 held files were intact, and a new deceptive file was taken in 1.6 seconds |
-| Service cost | 1.9 seconds of CPU, 81 MB working set, 14 threads after the whole run |
+| Speed | Install took 15 seconds, the one-line installer 23 seconds and the install as SYSTEM 13 seconds. A new profile was picked up in 7 seconds, a quarantine took about one second, and a killed service was back in 5.5 seconds |
+| After the restart | The service started 11 seconds after boot, settings and 17 held files were intact, and a new deceptive file was taken in one second |
+| Service cost | 1.5 seconds of CPU, 69 MB working set, 13 threads after the whole run |
 
 Not covered by this run: Windows 10 Pro and Home, an LTSC release, and Windows 10 version 1809, the oldest build the scripts accept. Whether AppLocker enforces on Pro and Home the way it did here on Enterprise was not tried.
 
-An earlier build was also run on all three guests the same day, before the dashboard was reworked: SHA-256 `DA6744921C16…`, 83 of 83 on Windows 11, 82 of 82 on the server and 82 of 82 on Windows 10. Those logs are not in the repository. The figures on this page are from the final build only.
+Two earlier builds were run on all three guests on 2026-11-28. `DA6744921C16…`, before the dashboard was reworked, passed 83 of 83 on Windows 11 and 82 of 82 on the other two. `D7463630…`, the build merged as 5.0.0 before the one-line installer existed, passed 85, 84 and 84 with no failure. The code under `src` has not changed since `D7463630…`: the build above differs in the documents it carries and in the line endings of seven scripts. Those logs are not in the repository. The figures on this page are from the release build only.
 
 ### 4. On the development workstation
 
@@ -112,7 +113,9 @@ Environment: Windows 11 Pro build 26300, .NET SDK 10.0.300, non-elevated. No ser
 | `dotnet build 0xBARRA.sln --no-restore -warnaserror` | PASS, zero warnings |
 | `dotnet test 0xBARRA.sln --no-build` | PASS, 240 cases, none skipped. Two of them start a real program from a temporary folder: one to prove it is ended and taken while a second copy under another name keeps running, one to prove the in-use handling when stopping is off |
 | `packaging/Verify-Console.ps1` | PASS. The real service executable against a temporary folder: status, the status file, malformed frames, quarantine, restore with allowlist, journal, scan, the dashboard naming detections without a path, its search, opening Protection with the arrow keys, saving a setting from it, a terminal without administrator rights not being offered the settings, a restore from the dashboard with its yes or no, a running program ended and quarantined, and the agent's poll with the service up and stopped |
-| `packaging/Publish-Executable.ps1` then `Verify-Executable.ps1` | PASS on the executable the VMs ran. Single-file build of 105.9 MB, 448 bundle checksums, extraction into a folder other users cannot write, overwrite refusal, packaged service and packaged agent over IPC. Unsigned |
+| `packaging/Publish-Executable.ps1` then `Verify-Executable.ps1` | PASS on the executable the VMs ran. Single-file build of 105.9 MB, 449 bundle checksums, extraction into a folder other users cannot write, overwrite refusal, packaged service and packaged agent over IPC. Unsigned |
+| `packaging/Setup.ps1`, non-elevated, nothing installed | Piped into `Invoke-Expression` it refused with "Run this from an elevated PowerShell" and left the session as it was: no variables, the same error preference, the window still open. `-DownloadOnly` against GitHub got 404, because the repository is private, said that nothing was installed, and left no folder. `-DownloadOnly -Executable` with the right hash kept the checked copy, with a wrong hash it refused and left no folder |
+| Dashboard screenshots | Taken from real Windows Terminal windows: the development console with `--state C:\BarraDemo`, three inert text samples under deceptive names, a running copy of `ping.exe` that the shield ended, and `tui --snapshot` for each page. The folder was deleted afterwards. They are in `docs/assets/screenshots` and show the development console, not the installed service |
 | `packaging/Fleet.ps1` on the workstation, where nothing is installed | Reported the computer as `not installed` and an unknown host as `unreachable`, and refused the Settings action without `-ConfirmChange` and without `-ShieldMode` |
 | `0xBARRA-notify.exe --dev --check` | PASS on 2026-11-27, not rerun on this build. Exit 0: the workstation's shell accepted the tray icon. A notification was sent there too, and it was not seen. Why was not established, so the visual proof is the VM screenshots only |
 | `packaging/Harden.ps1 -Action Preview -Mode Enforce` | PASS as a read-only preview on 2026-11-26, not rerun on this build |
@@ -160,6 +163,12 @@ NOT RUN:
 
 ## Defects found and fixed in 5.0.0
 
+Found on 2026-11-29 while adding the one-line installer.
+
+| Defect | Effect |
+| --- | --- |
+| The new acceptance check for a wrong hash looked for the refusal in the last 600 characters of the output | The first Windows 11 run of this build reported 88 passed and 1 failed although `setup.ps1` had refused the file and installed nothing: the banner printed after the error pushed the message out of that window. A defect in the test, not the product. The three refusal checks now search all of the output, and the runs above are the second, complete runs of the same executable |
+
 Found on 2026-11-28 while adding the stopping of running programs, the fleet script and the menu dashboard. Each was fixed before the VM runs above.
 
 | Defect | Effect |
@@ -203,7 +212,7 @@ Found on 2026-11-27 while writing the acceptance script and the tray agent.
 
 Known and not fixed:
 
-- Stopping has edges. The shield ends a process whose own program file is the flagged one. A flagged file that another program has loaded as a library is not ended: it is reported as in use and taken when that program closes. The whole process tree is ended, so anything the flagged program started goes with it, including an elevated child.
+- Stopping has edges. The shield ends a process whose own program file is the flagged one. A flagged file that another program has loaded as a library is not ended: it is reported as in use and taken when that program closes. The whole process tree is ended, so anything the flagged program started goes with it, including an elevated child. A program that was started somewhere else and then moved, while running, into a watched folder was not ended either: the shield did not match the process to the file, reported it as in use, and would take it when it exits. Seen once on the workstation, in the development console, while taking the screenshots, with a copy of `ping.exe`. Why was not established. The likely cause is that the process's image path still names the folder it started from.
 - Stopping follows the verdict on the file, so a false positive now costs a running program and not only a file. Renaming a running program's file to a deceptive name inside a watched folder gets it ended. Under Strict, an unsigned download that is already running is ended mid-run.
 - `tui --snapshot --keys` presses the keys for real. It is a test hook, and as an administrator it can save settings, start hardening or delete a held file exactly as the interactive dashboard can.
 - The dashboard starts `Harden.ps1` in its own window and never reads the result. What happened is in that window and in `0xBARRA.exe policies verify`.
@@ -260,7 +269,8 @@ Found by reading the 4.0.0 code.
 | Defender ASR rules actually blocking a behaviour. Their configured action was read back, and events 1121 and 1122 were not triggered | NOT RUN |
 | More than two user profiles, and an Entra ID account | NOT RUN |
 | Days of normal use: false positives on a user's real downloads, and Audit events on a working desktop | NOT RUN |
-| Code signing and release provenance. Builds are unsigned | NOT RUN |
+| The one-line installer downloading from GitHub. The repository is private, so the release returns 404 to an anonymous request, and the guests have no network. What ran is `setup.ps1` handed the release executable offline in each guest, and its 404 message on the workstation. The download, the `SHA256SUMS.txt` comparison against a real release and `irm ... \| iex` itself become testable once the repository is public | NOT RUN |
+| Code signing and release provenance. Builds are unsigned, and the hash `setup.ps1` checks comes from the same release as the executable | NOT RUN |
 | CI. GitHub did not start the workflow because of an account billing block, so the checks have run on one workstation and its three VMs only | NOT RUN |
 
 The executable used for the VM runs was built from this source tree before this page, the README and the evidence files were written. No file under `src`, `packaging`, `tests` or `examples` was changed after it was built. The documentation is packed into the bundle, so the committed tree builds an executable with a different hash and the same code and scripts. Any later change to the service, the tray agent, the installer or `Harden.ps1` makes these runs out of date until they are repeated.

@@ -142,7 +142,7 @@ A new installation starts in Basic with the shield in audit, so you can see what
 
 ## Tested, not assumed
 
-Version 5.0.0 was installed on three isolated virtual machines, Windows 11 Pro, Windows Server 2022 and Windows 10 Enterprise, the same way you would install it. It passed 85 checks on Windows 11 and 84 on each of the other two, and failed none. The checks that could not be made on a guest are named in the record.
+Version 5.0.0 was installed on three isolated virtual machines, Windows 11 Pro, Windows Server 2022 and Windows 10 Enterprise, the same way you would install it. It passed 89 checks on Windows 11 and 88 on each of the other two, and failed none. Those include the one-line installer, run offline against the release executable. The checks that could not be made on a guest are named in the record.
 
 | Question | Result |
 | --- | --- |
