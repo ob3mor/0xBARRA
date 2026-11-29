@@ -2958,7 +2958,7 @@ function Invoke-FinalPhase {
         if ($refused.ExitCode -eq 0) { throw ('exited 0 without a YES: ' + (Get-Tail $refused)) }
         if ($null -ne (Get-BarraService)) { throw 'a service was registered without a YES' }
         if (Test-Path -LiteralPath $Root) { throw ($Root + ' was created without a YES') }
-        if ((Get-Tail $refused 600) -notmatch 'Nothing was installed') { throw ('the refusal does not say that nothing was installed: ' + (Get-Tail $refused)) }
+        if (((([string]$refused.Error) + ' ' + ([string]$refused.Output)) -replace '\s+', ' ') -notmatch 'Nothing was installed') { throw ('the refusal does not say that nothing was installed: ' + (Get-Tail $refused)) }
         $left = & $setupFolders
         if ($left.Count -gt 0) { throw ('a setup folder is left in ProgramData: ' + $left[0].Name) }
         'non-interactive, no -ConfirmChange: exit=' + $refused.ExitCode + ', no service, no program folder, no setup folder'
@@ -2968,7 +2968,7 @@ function Invoke-FinalPhase {
         $refused = & $setupRun @('-Executable', $ReleaseExe, '-Sha256', ('0' * 64), '-ConfirmChange')
         if ($refused.ExitCode -eq 0) { throw ('exited 0 with a wrong hash: ' + (Get-Tail $refused)) }
         if ($null -ne (Get-BarraService) -or (Test-Path -LiteralPath $Root)) { throw 'something was installed with a wrong hash' }
-        if ((Get-Tail $refused 600) -notmatch 'not the expected') { throw ('the refusal does not name the hash: ' + (Get-Tail $refused)) }
+        if (((([string]$refused.Error) + ' ' + ([string]$refused.Output)) -replace '\s+', ' ') -notmatch 'not the expected') { throw ('the refusal does not name the hash: ' + (Get-Tail $refused)) }
         $left = & $setupFolders
         if ($left.Count -gt 0) { throw ('a setup folder is left in ProgramData: ' + $left[0].Name) }
         'exit=' + $refused.ExitCode + ', no service, no program folder, no setup folder'
@@ -3006,7 +3006,7 @@ function Invoke-FinalPhase {
         if ($null -eq (Get-BarraService)) { throw 'there is no installed copy to test against' }
         $refused = & $setupRun @('-Executable', $ReleaseExe, '-ConfirmChange')
         if ($refused.ExitCode -eq 0) { throw ('exited 0 over an installed copy: ' + (Get-Tail $refused)) }
-        if ((Get-Tail $refused 600) -notmatch 'already installed') { throw ('the refusal does not say it is already installed: ' + (Get-Tail $refused)) }
+        if (((([string]$refused.Error) + ' ' + ([string]$refused.Output)) -replace '\s+', ' ') -notmatch 'already installed') { throw ('the refusal does not say it is already installed: ' + (Get-Tail $refused)) }
         $service = Get-BarraService
         if ($null -eq $service -or $service.State -ne 'Running') { throw 'the installed service is no longer running' }
         if ((Get-Status).health -ne 'online') { throw 'the installed service is not online any more' }
