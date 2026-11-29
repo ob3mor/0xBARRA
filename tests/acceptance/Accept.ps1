@@ -50,6 +50,7 @@ $Cli = Join-Path $Root 'cli\0xBARRA.exe'
 $Notify = Join-Path $Root 'cli\0xBARRA-notify.exe'
 $RunName = '0xBARRA Notify'
 $ReleaseExe = Join-Path $PSScriptRoot '0xBARRA.exe'
+$SetupScript = Join-Path $PSScriptRoot 'Setup.ps1'
 $System32 = Join-Path $env:SystemRoot 'System32'
 $PowerShellExe = Join-Path $System32 'WindowsPowerShell\v1.0\powershell.exe'
 $CmdExe = Join-Path $System32 'cmd.exe'
@@ -2936,6 +2937,80 @@ function Invoke-FinalPhase {
         if ([string]$value -ne (Get-ExpectedRunValue)) { throw ('workstation, yet the Run value is [' + $value + ']. Output: ' + $text) }
         $agent = Assert-AgentInSession 60
         'exit=0 as SYSTEM in ' + $seconds + ' s, service online, Run value present, agent runs as the signed-in user and not as SYSTEM: ' + $agent
+    }
+
+    # packaging/Setup.ps1, the one-line installer, offline: the guest has no network, so it is handed the release
+    # executable with -Executable. Downloading from GitHub is not tested here.
+    $setupFolders = { @(Get-ChildItem -LiteralPath $env:ProgramData -Directory -Force -Filter '0xBARRA-setup-*' -ErrorAction SilentlyContinue) }
+    $setupRun = {
+        param([string[]]$SetupArguments)
+        Invoke-Native $PowerShellExe (@('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $SetupScript) + $SetupArguments) 1800
+    }
+
+    Invoke-Check 'Setup.ps1 without a YES installs nothing' {
+        if (-not (Test-Path -LiteralPath $SetupScript -PathType Leaf)) { throw ($SetupScript + ' is not on the disc') }
+        if ($null -ne (Get-BarraService) -or (Test-Path -LiteralPath $Root)) {
+            $cleared = Invoke-RemoveScript @('-ConfirmChange', '-RemoveData')
+            $null = Wait-Until { $null -eq (Get-BarraService) -and -not (Test-Path -LiteralPath $Root) } 120 1000
+            if ($null -ne (Get-BarraService) -or (Test-Path -LiteralPath $Root)) { throw ('the previous installation could not be cleared: ' + (Get-Tail $cleared)) }
+        }
+        $refused = & $setupRun @('-Executable', $ReleaseExe)
+        if ($refused.ExitCode -eq 0) { throw ('exited 0 without a YES: ' + (Get-Tail $refused)) }
+        if ($null -ne (Get-BarraService)) { throw 'a service was registered without a YES' }
+        if (Test-Path -LiteralPath $Root) { throw ($Root + ' was created without a YES') }
+        if (((([string]$refused.Error) + ' ' + ([string]$refused.Output)) -replace '\s+', ' ') -notmatch 'Nothing was installed') { throw ('the refusal does not say that nothing was installed: ' + (Get-Tail $refused)) }
+        $left = & $setupFolders
+        if ($left.Count -gt 0) { throw ('a setup folder is left in ProgramData: ' + $left[0].Name) }
+        'non-interactive, no -ConfirmChange: exit=' + $refused.ExitCode + ', no service, no program folder, no setup folder'
+    }
+
+    Invoke-Check 'Setup.ps1 refuses an executable whose SHA-256 does not match' {
+        $refused = & $setupRun @('-Executable', $ReleaseExe, '-Sha256', ('0' * 64), '-ConfirmChange')
+        if ($refused.ExitCode -eq 0) { throw ('exited 0 with a wrong hash: ' + (Get-Tail $refused)) }
+        if ($null -ne (Get-BarraService) -or (Test-Path -LiteralPath $Root)) { throw 'something was installed with a wrong hash' }
+        if (((([string]$refused.Error) + ' ' + ([string]$refused.Output)) -replace '\s+', ' ') -notmatch 'not the expected') { throw ('the refusal does not name the hash: ' + (Get-Tail $refused)) }
+        $left = & $setupFolders
+        if ($left.Count -gt 0) { throw ('a setup folder is left in ProgramData: ' + $left[0].Name) }
+        'exit=' + $refused.ExitCode + ', no service, no program folder, no setup folder'
+    }
+
+    # The scripted one-line form from the README, "& ([scriptblock]::Create(...)) -ConfirmChange", with the script
+    # read from the disc instead of downloaded.
+    Invoke-Check 'Setup.ps1 in its one-line form installs from the release executable' {
+        $hash = (Get-FileHash -LiteralPath $ReleaseExe -Algorithm SHA256).Hash
+        $wrapper = Join-Path $WorkDir 'setup-one-line.ps1'
+        $line = "& ([scriptblock]::Create([IO.File]::ReadAllText('" + $SetupScript + "'))) -Executable '" + $ReleaseExe + "' -Sha256 '" + $hash.ToLowerInvariant() + "' -ConfirmChange"
+        [IO.File]::WriteAllText($wrapper, $line, $Utf8)
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $installed = Invoke-Native $PowerShellExe @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $wrapper) 1800
+        $seconds = [int]$clock.Elapsed.TotalSeconds
+        if ($installed.ExitCode -ne 0) { throw ('exited ' + $installed.ExitCode + ' after ' + $seconds + ' s: ' + (Get-Tail $installed 500)) }
+        $service = Get-BarraService
+        if ($null -eq $service -or $service.State -ne 'Running') { throw 'the service is not running' }
+        $null = Wait-OrThrow 'status online' 240 { (Get-Status).health -eq 'online' } 1000
+        $status = Get-Status
+        if ($status.shield.mode -ne 'audit') { throw ('a fresh install should start in audit, but the shield is ' + $status.shield.mode) }
+        if ($installed.Output -notmatch 'SHA-256 checked') { throw 'the output does not say the hash was checked' }
+        $left = & $setupFolders
+        if ($left.Count -gt 0) { throw ('the setup folder was not removed: ' + $left[0].Name) }
+        $value = Get-RunValue
+        if ($ctx.IsServer) {
+            if ($null -ne $value) { throw ('Windows Server, yet the Run value is present: ' + $value) }
+        } elseif ([string]$value -ne (Get-ExpectedRunValue)) {
+            throw ('workstation, yet the Run value is [' + $value + ']')
+        }
+        'exit=0 in ' + $seconds + ' s, hash checked, service online, profile=' + $status.profile + ' shield=' + $status.shield.mode + ', setup folder removed, run_value_present=' + ($null -ne $value)
+    }
+
+    Invoke-Check 'Setup.ps1 refuses to install over an installed copy' {
+        if ($null -eq (Get-BarraService)) { throw 'there is no installed copy to test against' }
+        $refused = & $setupRun @('-Executable', $ReleaseExe, '-ConfirmChange')
+        if ($refused.ExitCode -eq 0) { throw ('exited 0 over an installed copy: ' + (Get-Tail $refused)) }
+        if (((([string]$refused.Error) + ' ' + ([string]$refused.Output)) -replace '\s+', ' ') -notmatch 'already installed') { throw ('the refusal does not say it is already installed: ' + (Get-Tail $refused)) }
+        $service = Get-BarraService
+        if ($null -eq $service -or $service.State -ne 'Running') { throw 'the installed service is no longer running' }
+        if ((Get-Status).health -ne 'online') { throw 'the installed service is not online any more' }
+        'exit=' + $refused.ExitCode + ', says it is already installed and how to upgrade, installed service still online'
     }
 
     Invoke-Check 'final cleanup leaves nothing installed' {

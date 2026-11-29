@@ -15,6 +15,14 @@ A standard user receives a file and is about to run it: a download, an email att
 
 An attacker who is already an administrator or runs in the kernel is outside this boundary. They can stop the service, change policy and read quarantine.
 
+## Installing from GitHub
+
+`setup.ps1`, the one-line installer, trusts GitHub and its TLS certificate. It refuses an executable whose SHA-256 differs from the one in `SHA256SUMS.txt`, but that list comes from the same release, so the check catches a damaged or truncated download, not a release that was replaced on GitHub. Neither the executable nor the scripts are code-signed. An organisation that needs more should download a release once, check it on its own terms, and deploy that copy with `-Executable` and `-Sha256`.
+
+The download goes into a new folder under ProgramData with a random name, created with only SYSTEM and Administrators allowed to write, so a standard user cannot replace the file between the check and the install. The bundle it extracts gets the same protection, and `Install.ps1` refuses a bundle that other accounts can change. The folder is deleted afterwards, also when the install fails.
+
+`irm ... | iex` runs whatever the address returns, with the rights of the elevated PowerShell that runs it. That is true of every installer delivered this way. Read `setup.ps1` first if that matters to you: it is short.
+
 ## How the service stays safe in user-controlled folders
 
 A privileged process that moves files out of a folder a user controls is a classic privilege-escalation target. These are the specific defences.
