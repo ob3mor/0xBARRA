@@ -84,11 +84,13 @@ Runs a fixed script block on each computer over PowerShell remoting. It adds no 
 
 - Unit tests, including a real junction, real file operations and a real running program that is stopped while a bystander copy is left alone.
 - The installed product on isolated Windows 11, Windows Server 2022 and Windows 10 virtual machines, as an administrator and as a standard user. See [VERIFICATION.md](VERIFICATION.md).
+- Version 5.1.0 on a two-computer domain lab, a Windows Server 2022 domain controller and a Windows Server 2025 member: the fleet script between them, hardening on the domain member, and the installed service against inert samples, including programs started by a standard user. The scripts ran as SYSTEM. See "The domain lab" in VERIFICATION.md.
 
 ## What was not tested
 
 - Any deliberate attack on the service: no fuzzing of the pipe beyond malformed frames, no race testing of the file operations, no attempt to exploit the weaknesses listed above.
-- A domain-joined computer, several users signed in at once, a physical computer.
+- A Windows 10 or 11 client joined to a domain, several users signed in at once, a physical computer under test.
+- Known and not fixed: a program whose file is renamed while it runs is not matched to the flagged file, so it is not ended and the file waits until the program exits (`src/Barra.Core/Shield/RunningPrograms.cs`, `ImagePath`). The comparison fails closed: nothing else is ended.
 - The two guarantees about process numbers and network paths in section 1 were checked by reading the code and by one unit test, not by an attack.
 
 ## Defects the automated review found

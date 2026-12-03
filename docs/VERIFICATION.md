@@ -11,19 +11,125 @@ The copy of this page that is packed into the executable was written before that
 | Defect in 5.0.0 | What it did | Now | Evidence |
 | --- | --- | --- | --- |
 | `Set-Settings.ps1` wrote every setting on each run | Leaving out `-ShieldMode` put an enforcing shield back to audit without a word, leaving out `-WatchFolder` removed the extra folders, and `-LeaveRunning` on its own, as the guides advised, asked for `-Profile` and then put the mode back to audit | Only the named settings change. `-RunningPrograms Stop\|Leave` and `-NoWatchFolders` are new. `Fleet.ps1` names only what it changes, and still carries the settings over for a computer that has the 5.0.0 script | VM, and the script's logic on the workstation |
-| A full quarantine was silent for the file | A flagged file that did not fit was counted as skipped. It was not journaled, its owner was not told, and it was not tried again. One standard user could fill all 1000 places | Journaled once as `quarantine-full`, shown to its owner, taken when room is made. One user's profile folders may fill 250 places | Unit tests only |
+| A full quarantine was silent for the file | A flagged file that did not fit was counted as skipped. It was not journaled, its owner was not told, and it was not tried again. One standard user could fill all 1000 places | Journaled once as `quarantine-full`, shown to its owner, taken when room is made. One user's profile folders may fill 250 places | Unit tests, and the installed service in the domain lab |
 | A file over 256 MB was only recorded | Padding a deceptive program past 256 MB kept it in place under its deceptive name | A deceptive name is renamed where it is, to `name.0xBARRA-blocked`, through the open handle. An honest large file is still only recorded | VM, development console, unit tests with a real junction |
 | Types that start on a double-click were not inspected | `.msc`, `.settingcontent-ms`, `.application`, `.appref-ms`, `.diagcab`, `.scf`, `.library-ms`, `.search-ms`, `.searchconnector-ms`, and a web page with a deceptive name such as `invoice.pdf.html` | Inspected. A web page is judged by its name alone | Unit tests, and the scan below |
-| OneDrive for work or school was not watched | Only a folder named exactly `OneDrive` was looked into, so `OneDrive - Name\Desktop` and `Documents` were not covered | Every folder of the profile whose name starts with `OneDrive`, up to eight | Unit tests only |
+| OneDrive for work or school was not watched | Only a folder named exactly `OneDrive` was looked into, so `OneDrive - Name\Desktop` and `Documents` were not covered | Every folder of the profile whose name starts with `OneDrive`, up to eight | Unit tests, and the domain lab for the folder name |
 | The newest file was inspected first | Under a flood the oldest files waited longest, and one folder could hold back the others | Oldest first, and the folders take turns | Unit tests only |
-| A watch folder was refused by its text only | `C:\PROGRA~1\...` or `C:\Windows.\...` in `settings.json` was watched | The service reads each folder's real location and leaves out a system folder. `Set-Settings.ps1` refuses those spellings | Unit tests, VM for the script |
-| A program header beyond the first 4 KB was missed | A program saved as `.jpg` or `.pdf` with a long DOS stub was not seen as a program | A document-named file that starts like a program is read for 256 KB | Unit tests only |
-| A file left in place was counted again on every look | `Flagged` rose on each write and each sweep | Counted, journaled and listed once | Unit tests only |
+| A watch folder was refused by its text only | `C:\PROGRA~1\...` or `C:\Windows.\...` in `settings.json` was watched | The service reads each folder's real location and leaves out a system folder. `Set-Settings.ps1` refuses those spellings | Unit tests, VM for the script, the domain lab for the service |
+| A program header beyond the first 4 KB was missed | A program saved as `.jpg` or `.pdf` with a long DOS stub was not seen as a program | A document-named file that starts like a program is read for 256 KB | Unit tests, and the domain lab |
+| A file left in place was counted again on every look | `Flagged` rose on each write and each sweep | Counted, journaled and listed once | Unit tests, and the domain lab for the journal |
 | Smaller ones | A sweep skipped files with the System attribute, which any user can set. The Mark of the Web was truncated before the location check. `terminated` was not journaled when the capture after it failed. The Protection page did not offer to save a change of only the running-programs choice. `Barra.Core.dll` and `Barra.Service.exe` carried version 1.0.0. `Set-Notifications.ps1` help said no file is named. `AppLocker-Preview.ps1`, a laboratory helper, was shipped in the bundle | Fixed | Unit tests where one applies |
 | The allowlist cache compared only the file's write time | Two writes inside one tick of the clock left the service with the older list. Found when a test failed once in this work, not by the review | The file's length is compared as well | Six runs of the test suite since, none failed |
-| `Harden.ps1` gave Windows three minutes to compile AppLocker rules, and did not say why a rollback was incomplete | Found by the acceptance of a first 5.1.0 build, which was not released, not by the review. On the Windows 10 guest `Restore` ended with "Rollback is incomplete: AppLocker local policy" in two runs out of two that evening, once after Audit and once after Enforce. In the guest kept from the first of them the registry values, the ASR rules and the AppLocker rules had been put back, and only the receipt still said applied, so `Remove.ps1` refused. The script hid which step had failed. A diagnostic run with a copy of the script that timed its own steps then measured Windows' converter task at 1 to 79 seconds for one run in a quiet guest, and the task queues behind a run that is already in progress, so the three-minute limit is the likely step. That is an inference: the failing runs did not record it | The script waits for a run in progress and then for its own, ten minutes each, and the message carries the reason | The runs of the release file, in the repository's copy of this page |
+| `Harden.ps1` gave Windows three minutes to compile AppLocker rules, and did not say why a rollback was incomplete | Found by the acceptance of a first 5.1.0 build, which was not released, not by the review. On the Windows 10 guest `Restore` ended with "Rollback is incomplete: AppLocker local policy" in two runs out of two that evening, once after Audit and once after Enforce. In the guest kept from the first of them the registry values, the ASR rules and the AppLocker rules had been put back, and only the receipt still said applied, so `Remove.ps1` refused. The script hid which step had failed. A diagnostic run with a copy of the script that timed its own steps then measured Windows' converter task at 1 to 79 seconds for one run in a quiet guest, and the task queues behind a run that is already in progress, so the three-minute limit is the likely step. That is an inference: the failing runs did not record it | The script waits for a run in progress and then for its own, ten minutes each, and the message carries the reason | The runs of the release file, under "The release executable" |
 
 AppLocker's scope was a finding too, and it is a limit, not a defect: the rules cover programs, installers and scripts, not libraries, and Windows' own programs stay allowed. It is now stated in the README and the threat model. Nothing was changed in `Harden.ps1` for it.
+
+### The release executable
+
+`0xBARRA.exe` in the v5.1.0 release has SHA-256 `9D34C2B675C9209C30C2DA25CDA4204361C38C18CB02DD391348E04C0EE05404` and is 111,034,237 bytes. It was built on the development workstation from commit `91f4266` with `packaging/Publish-Executable.ps1`, before it was installed anywhere, and it was not rebuilt afterwards: the file that was tested is the file that was published. It is not code-signed. `setup.ps1` is the same bytes as in 5.0.0, SHA-256 `B9C5C0959B58357634C98BDDDC69F909A1EF6084C679446F07222047C197EF5B`.
+
+**On the development workstation.** Windows 11 Pro build 26300, .NET SDK 10.0.300, non-elevated, at commit `91f4266`.
+
+| Command or check | Result |
+| --- | --- |
+| `dotnet restore 0xBARRA.sln --locked-mode` | PASS |
+| `dotnet build 0xBARRA.sln --no-restore` | PASS, zero warnings |
+| `dotnet test 0xBARRA.sln --no-build` | PASS, 280 cases |
+| `packaging/Verify-Console.ps1` | PASS |
+| `packaging/Publish-Executable.ps1` into a new folder, then `Verify-Executable.ps1` on that file | PASS, 448 bundle checksums |
+
+**Installed on the three isolated VMs.** The same VirtualBox guests as for 5.0.0, with no network adapter, one after another on 3 December 2026, each returned to its snapshot afterwards:
+
+```powershell
+./tests/acceptance/Run-Acceptance.ps1 -Vm Barra-Win10-QA -Executable <0xBARRA.exe> -PreviousExecutable <the v5.0.0 0xBARRA.exe> -ConsentArrow Left -BootSeconds 200
+./tests/acceptance/Run-Acceptance.ps1 -Vm Barra-Win11-QA -Executable <0xBARRA.exe> -PreviousExecutable <the v5.0.0 0xBARRA.exe> -ConsentArrow Right -BootSeconds 240
+./tests/acceptance/Run-Acceptance.ps1 -Vm Barra-Server2022-QA -Executable <0xBARRA.exe> -PreviousExecutable <the v5.0.0 0xBARRA.exe> -ConsentArrow Left -BootSeconds 200
+```
+
+The acceptance has three more checks than in "Before the release build" below: the previous release (`526C18B8...`) is installed, its settings are changed by the new `Fleet.ps1`, and it is upgraded the way the operations guide says.
+
+| Guest | Result | `Harden.ps1` Restore after Audit and after Enforce | Upgrade from 5.0.0 |
+| --- | --- | --- | --- |
+| Windows 10 Enterprise 19045 | 93 passed, none failed | Both returned the exact baseline | 5.0.0 to 5.1.0 in 7 s. Settings, a held file, an allowlisted file and the journal kept |
+| Windows 11 Pro 26200 | 94 passed, none failed | Both returned the exact baseline | 5.0.0 to 5.1.0 in 18 s, the same kept |
+| Windows Server 2022 | 93 passed, none failed | Both returned the exact baseline | 5.0.0 to 5.1.0 in 6 s, the same kept |
+
+A first attempt at the Windows 10 run of this file was stopped by hand about ten minutes into its main phase and the guest returned to its snapshot. It had passed 59 checks and failed none, and had not reached the restore checks. It is not a result. The Windows 10 row is a complete run made afterwards. The cleaned logs of the three runs are in `docs/evidence/5.1.0`, with one notification picture from each guest.
+
+**The first build, which was not released.** An executable built from commit `926a4b5`, SHA-256 `5458AB88FD31F140FA868959C1F054955824B6D232AA22C6E0C062C4C6716796`, went through the same acceptance first. It passed on Windows 11 (94) and Windows Server 2022 (93). On Windows 10 it failed in two runs out of two, at `Harden.ps1 -Action Restore`: the row about `Harden.ps1` in the table above describes what was found and what was changed. Those two logs and the log of the diagnostic run are in `docs/evidence/5.1.0/first-build`. That file was never published, and its results are not results for the release file.
+
+### The domain lab · 3 December 2026
+
+The VirtualBox guests have no network, so they cannot show a domain, a second computer or a download. Those were run on two virtual machines in Azure, in one private network with no public address, which were deleted afterwards:
+
+| Computer | Windows | Role |
+| --- | --- | --- |
+| `BARRA-DC` | Windows Server 2022 Datacenter Azure Edition, build 20348 | Domain controller of `barra.lab` |
+| `BARRA-M1` | Windows Server 2025 Datacenter Azure Edition, build 26100 | Member server. A domain administrator was signed in on its console |
+
+Read these results for what they are:
+
+- **This is not the acceptance.** It is a separate set of scripts, in `tests/lab`, for what the acceptance cannot reach.
+- **Each script ran in the guest as SYSTEM**, through the Azure run command, not as an administrator typing in an elevated PowerShell. Remoting between the two computers used the credential of a domain administrator.
+- **Both computers are servers.** A Windows 10 or Windows 11 client joined to a domain was not run, and the tray agent is off on Windows Server.
+- **Every sample was inert:** plain text with a deceptive name, a header with no code in it, or a copy of `ping.exe` or `cmd.exe` that only pings its own computer.
+- **The executable was the release file.** Before the release existed it was fetched from the lab's own private storage and its hash checked in the guest. After the release, the installer downloaded it from GitHub. Each evidence file says which.
+
+The cleaned output of every script is in `docs/evidence/5.1.0/domain-lab`.
+
+| Check | Result |
+| --- | --- |
+| The one-line installer downloading from GitHub, in its `-ConfirmChange` form, on a computer with no copy installed. Run for v5.0.0 on both computers, before 5.1.0 existed | PASS on both. `setup.ps1` came from `releases/latest/download`, downloaded `0xBARRA.exe` from the release, checked `526C18B8...`, installed in 28 s and 11 s. Service running, automatic, LocalSystem, shield in audit |
+| The same for v5.1.0 after it was published, with `-Version v5.1.0` and then with no version, which follows `latest` | PASS, all three, after the release was published. With `-Version v5.1.0` on the member with no copy installed, while v5.1.0 was still a pre-release: downloaded from the release, `9D34C2B6...` checked, installed in 14 s, online, audit. On the domain controller as an upgrade: the installed `Remove.ps1`, then the installer from GitHub, 5.0.0 to 5.1.0 in 30 s, with the settings, a held file and the journal kept, 5 checks. With no version on the member, after v5.1.0 had become the latest: `releases/latest/download/0xBARRA.exe`, the same hash checked, installed in 11 s | |
+| Upgrade from the installed 5.0.0 the way the operations guide says: the installed `Remove.ps1`, the new executable extracted, its `Install.ps1`. On the domain controller and on the Server 2025 member | PASS on both, 5 checks each. The 5.0.0 service was put in strict enforce with its own `Set-Settings.ps1` and held a deceptive file. After the upgrade: version 5.1.0, strict, enforce, interval, watch folder and "leave running programs" kept, the held receipt and the journal entry readable, a new sample taken after 1 s, and the file the old service had held restored intact |
+| The new `Fleet.ps1` on the domain controller, against the member while it still had 5.0.0 and its 5.0.0 `Set-Settings.ps1` | PASS, 7 checks. Status row matched what the computer said itself, `-ListPath` put both in one table, `-Action Settings` changed the profile and kept the watch folder, the interval and the stopping choice, and was refused without `-ConfirmChange`. Quarantine, Journal and Restore worked on the other computer, and a computer that is not there was reported as `unreachable` |
+| `Fleet.ps1` between the two computers with 5.1.0 on both | PASS, the same 7 checks |
+| `Harden.ps1` on the domain member, Audit and then Enforce | PASS, 7 checks each. Preview changed nothing. `Apply` without `-AllowManaged` was refused, said the computer is joined to a domain and that nothing was changed, and wrote no receipt. With `-AllowManaged` it warned that central policy may override the settings, committed, and the registry values, the nine ASR actions and the three AppLocker collections read back as applied. `gpupdate /force` from the domain left them in place: this domain has only the two default policies, so no domain policy competed. `Restore` returned the exact baseline |
+| Apply and Restore again and again, for the change to `Harden.ps1`: six rounds on the member, alternating Audit and Enforce, and three Audit rounds on the domain controller | PASS, nine rounds. Apply took 11 s on the member and 8 s on the domain controller, Restore 19 s and 13.5 s, and every round ended on the exact baseline with the receipt `restored`. On the domain controller Windows' converter task is disabled, which is the case where the script does not wait for it. None of these rounds met a slow or queued conversion, so they show the changed script working, not the failure it was changed for. That is the Windows 10 row above |
+
+**The changes after 5.0.0 that had unit tests only**, now on the installed service, on the Server 2025 member:
+
+| Check | Result |
+| --- | --- |
+| A program header beyond the first 4 KB under a picture name | PASS. A 13 KB `.jpg` whose program header is at byte 12288, with no code in it, was taken after 1 s with the finding `masquerade`. The same file without the header signature was left alone |
+| A work or school OneDrive folder | PASS, for the folder name only. A folder `OneDrive - Barra Lab\Documents` was made in a user's profile, the watched roots went from 14 to 15, and a deceptive text file in it was taken after 1.5 s. No OneDrive client and no account were involved, so syncing and cloud placeholder files are still NOT RUN |
+| A watch folder in `settings.json` that is really a system folder | PASS. `Set-Settings.ps1` refused `C:\PROGRA~1\...`. Written into `settings.json` by hand, the service started, reported `degraded` with "A watch folder in settings is Windows, Program Files or ProgramData, or inside one of them, and is not watched", did not add a root, left a deceptive text file there alone, and went on taking files in the ordinary watch folder |
+| One user's share of 250 | PASS. Of 255 deceptive text files in one profile's Downloads, 250 were held and 5 left in place. Several looks later it was still 250 and 5, each of the 5 was in the journal as `quarantine-full` exactly once, and status said "5 flagged file(s) could not be quarantined: one user's share of the quarantine is full". A file in the administrator's watch folder was still taken. When an administrator deleted five held items, the five waiting files were taken 1 s later and the status line cleared |
+| A full quarantine of 1000, and the retry | PASS, on the domain controller. Of 1003 deceptive text files in the watch folder, 1000 were held after 36 s and 3 left in place, each journaled `quarantine-full` exactly once, and status said "Quarantine is full. Nothing more can be taken until held items are reviewed". When three held items were deleted, the three waiting files were taken 2 s later |
+| A deceptive file over 256 MB that is already running | PASS, and it behaves as documented. A copy of `ping.exe` padded to 257 MB, running, was moved into the watch folder as `archive.pdf.exe`. It was renamed to `archive.pdf.exe.0xBARRA-blocked` after 1 s, journaled `renamed`, no receipt, and the program was still running afterwards: the name is defused, the program is not ended |
+| Programs that a standard user started | PASS. A local user who is not an administrator, started by a scheduled task and not signed in at the console, started a copy of `ping.exe` and a copy of `cmd.exe` under `.pdf.exe` names, and the `cmd` copy had started Windows' own `ping.exe`. Both were ended, the child with them, journaled `terminated`, and both files held |
+
+Not run there: the order in which waiting files are taken under a flood, which still has unit tests only, and the new double-click types other than a deceptive web page, which have unit tests and were not put in front of an installed service.
+
+**A real browser download.** Microsoft Edge 158 on the Server 2025 member, started in the signed-in administrator's console session with an address in the lab's own storage and nothing else. Nobody clicked anything, so this covers only downloads that Edge completes by itself. Four files, each inert:
+
+| Download | Shield | Result |
+| --- | --- | --- |
+| `invoice.pdf.html`, plain text | Strict, enforce | Held. Edge saved it to Downloads and the shield took it, with a receipt. The journal, read afterwards, has it as `quarantine`, `double-extension`, score 60. The receipt has no zone: the shield took the file before Edge had written the Mark of the Web on it. The lab script expected zone 3 in the receipt and prints FAIL for that line. Its next line, "nothing was held", is a second FAIL that only follows from the first: the file was held. The output is kept as it came, and `browser-journal-readback.txt` is the journal read afterwards |
+| `holiday.jpg`, a program header with no code | Strict, audit | Recorded 0.5 s after Edge saved it, as `masquerade`, score 70. A moment later the file carried zone 3. The journal keeps that first entry: a file that is left in place is inspected again when it is written, and is journaled once. `0xBARRA scan` on the file afterwards gave `masquerade` and `internet-unsigned`, score 100 |
+| `report-addin.wll`, plain text, a name with nothing wrong in it | Strict, audit | Recorded 1.3 s after Edge saved it, as `internet-unsigned`, score 40. The only evidence against this file is the mark that the browser wrote, so the shield did see a browser's own Mark of the Web |
+| `invoice.pdf.exe`, plain text | Strict, enforce | NOT RUN to the end. Edge kept it as `Unconfirmed ... .crdownload` and waited for the user to choose, which is Edge's own protection for program types, and nobody was there to choose. The lab script waited for a held file that could not come, so its output has two FAIL lines. They record that the check did not happen, not that the shield missed a file |
+
+So a real browser download is no longer untried, within these limits: one browser, one Windows version, a server, no person at the keyboard, and no program type carried through Edge's own prompt.
+
+**Found in the lab and not fixed in 5.1.0: a program whose file is renamed while it runs is not ended.** The standard user also started a copy of `ping.exe` under a plain name and renamed its file to `statement.pdf.exe` three seconds later. The shield flagged the file and could not take it, and it did not end the program: 30 seconds later the program was still running, the journal said `in-use`, and status said "A flagged file is in use by a running program. It will be quarantined when the program exits". When the lab script ended the program, the file was taken 10 s later. The cause is in `RunningPrograms.cs`: the service asks Windows for each process's program file in the kernel's form, and for that form Windows answers with the name the file had when the process started, so a file that was renamed or moved since is not found and not matched. This was checked on the workstation with a copy of `ping.exe`: after a rename, `QueryFullProcessImageName` returned the old name in the kernel's form and the new one in the ordinary form. 5.0.0 has the same code. A file that is deceptive when its program starts is matched, which is what the acceptance and the row above run. The limit is stated in the README and the threat model.
+
+**Pictures.** The pictures in `docs/evidence/5.1.0/domain-lab` are captures of the member server's console screen, 1280 by 800, taken inside the signed-in domain administrator's session by `tests/lab/guest-capture.ps1`. The PowerShell windows in them were opened by `tests/lab/guest-show.ps1`, which writes a small script named `show-<what>.ps1` on the guest and runs real commands against the installed product and prints each command before its output. No person typed in them, and the first line of each window says so.
+
+### A physical computer, observed
+
+The repository owner installed the 5.0.0 release on the development laptop on 29 November 2026 and left it running. On 3 December it was looked at without changing anything and without administrator rights: `0xBARRA status`, a dashboard snapshot, and the Windows event logs.
+
+| Observation | Result |
+| --- | --- |
+| Computer | A laptop, not a virtual machine. Windows 11 Pro build 26300 |
+| Installed | Version 5.0.0, Basic profile, shield in audit, tray agent running |
+| Since the installation | Seven Windows starts. The service was running, set to start automatically, and status was `online` |
+| Service failures | None: the System log has the installation event for the service and no stop, crash or restart event naming it. The Application log has no error naming 0xBARRA |
+| Flagged since the last start, as the signed-in user is shown them | 20. The snapshot shows the five most recent. Four are files with `.pdf.exe` and `.docx.exe` names in a temporary folder, which is where this project's own verification script drops its harmless samples. One is a file of the owner's own: a batch file downloaded from the internet, on the Desktop, recorded as suspicious and left in place, as audit does |
+
+This is weak evidence and is recorded as that. It is 5.0.0, not 5.1.0. It is the developer's workstation, where test samples are created every day, so it says little about false positives in ordinary use. It is in audit, so nothing was quarantined. The journal, which only an administrator can read, was not read. Nobody watched the installation. What it does show is that the 5.0.0 service ran on real hardware across seven starts in four days without a failure in the event logs.
 
 ### Before the release build
 
@@ -328,28 +434,27 @@ Found by reading the 4.0.0 code.
 
 | Item | Status |
 | --- | --- |
-| Windows Server 2019 and 2025, Windows 10 version 1809, and Windows 10 Pro and Home. The code and scripts accept build 17763 and later. What ran: Windows 11 Pro 26200, Server 2022 with Desktop Experience, and Windows 10 Enterprise 19045 | NOT RUN |
-| A physical computer | NOT RUN |
-| A domain-joined or MDM-managed computer, and `-AllowManaged` | NOT RUN |
+| Windows Server 2019, Windows 10 version 1809, and Windows 10 Pro and Home. The code and scripts accept build 17763 and later. What the acceptance ran: Windows 11 Pro 26200, Server 2022 with Desktop Experience, and Windows 10 Enterprise 19045. Windows Server 2025 was used in the domain lab only, which is not the acceptance | NOT RUN |
+| A physical computer under test. The owner's laptop, with 5.0.0 in audit, was looked at and not tested: "A physical computer, observed" | NOT RUN |
+| An MDM-managed computer, a Windows 10 or Windows 11 client joined to a domain, and a domain whose own Group Policy sets what `Harden.ps1` sets. A member server, a domain controller and `-AllowManaged` were run in the domain lab, as SYSTEM | NOT RUN |
 | The tray agent in the session of a standard user who signs in at the console, several users signed in at once, and Do Not Disturb. It was observed in one administrator's session on each guest. What a standard user is shown was checked through the dashboard, started as that user, not through their own tray icon | NOT RUN |
 | A person using the interactive dashboard and the tray menu (Open dashboard, Pause, Exit) on the installed product. Keys were scripted, and the notification was photographed | NOT RUN |
 | The dashboard's Hardening page, its Scan page beyond being drawn, and the Basic step on its Protection page (section 5) | NOT RUN |
 | The "stopped and quarantined" and "still running" notifications on screen. Both states were observed in status, the journal and the detection list. Only the plain quarantine notification was photographed | NOT RUN |
-| `Fleet.ps1` between two computers. It was run against the computer it was on, and over remoting to the loopback on the workstation guests. `-ListPath`, `-Credential`, `-Action Journal` and `-Action Restore` were not run anywhere, and remoting was not available on the server guest | NOT RUN |
-| Stopping a flagged program that a standard user started, one that belongs to another signed-in user, and one with child processes. The program in the runs was a single process started by the elevated test script | NOT RUN |
-| A real browser download. The Mark of the Web was written by the test, not by a browser | NOT RUN |
-| OneDrive-redirected Desktop and Documents folders, and cloud placeholder files | NOT RUN |
+| `Fleet.ps1` against more than one other computer at once, and against computers that are not in a domain. Between two domain computers it was run in the domain lab, with `-ListPath`, `-Credential`, `-Action Journal` and `-Action Restore` | NOT RUN |
+| Stopping a flagged program of a second user who is signed in at the console. A standard user's programs, one of them with a child process, were stopped in the domain lab, where that user was started by a scheduled task and was not signed in at the console. A program whose file is renamed while it runs is not ended, which is a known limit and not an untried case | NOT RUN |
+| A browser download that a person completes: a program type that the browser asks about first, a browser other than Microsoft Edge, and a Windows client. Four downloads that Edge completed by itself were run in the domain lab | NOT RUN |
+| A OneDrive client with an account: redirected Desktop and Documents folders that sync, and cloud placeholder files. Only a folder with a OneDrive name was run in the domain lab | NOT RUN |
 | Defender ASR rules actually blocking a behaviour. Their configured action was read back, and events 1121 and 1122 were not triggered | NOT RUN |
 | More than two user profiles, and an Entra ID account | NOT RUN |
-| Days of normal use: false positives on a user's real downloads, and Audit events on a working desktop | NOT RUN |
-| The one-line installer downloading from GitHub. The guests have no network. What ran is `setup.ps1` handed the release executable offline in each guest, its 404 message on the workstation while the repository was private, and its download code against a local server (section 4). The repository is public now and the release files answer an anonymous request, but `irm ... \| iex` from GitHub and the download from the real release have not been run | NOT RUN |
+| Days of normal use: false positives on a user's real downloads, and Audit events on a working desktop. The four days on the owner's laptop say little about this, for the reasons given there | NOT RUN |
+| The one-line installer downloading from GitHub. The guests have no network. What ran is `setup.ps1` handed the release executable offline in each guest, its 404 message on the workstation while the repository was private, and its download code against a local server (section 4). In the domain lab the script was fetched from GitHub and run with `-ConfirmChange`, and it downloaded the release executable and installed it. The literal line `irm ... \| iex`, with a person reading the prompt and typing YES, has not been run | NOT RUN |
 | Code signing and release provenance. Builds are unsigned, and the hash `setup.ps1` checks comes from the same release as the executable | NOT RUN |
 | CI on anything installed. The workflow has passed since 3 December 2026, and it runs the unit tests and the development console on a build machine. It installs nothing and changes no policy | NOT RUN |
-| A deceptive file over 256 MB that is already running as a program. The code renames it and does not end the program. Not tried | NOT RUN |
-| From the changes after 5.0.0, on an installed service: a full quarantine and the retry once room is made, one user's share of 250, the order in which waiting files are taken, a work or school OneDrive folder, a watch folder in `settings.json` that is really a system folder, and a program header beyond the first 4 KB. These have unit tests only | NOT RUN |
-| The new `Fleet.ps1` against a computer that still has the 5.0.0 `Set-Settings.ps1`, and installing the new build over an installed 5.0.0 | NOT RUN |
+| From the changes after 5.0.0, on an installed service: the order in which waiting files are taken under a flood, and the new double-click types (`.msc`, `.diagcab` and the others) apart from a deceptive web page. They have unit tests only. The others were run in the domain lab | NOT RUN |
+| The domain lab's checks done by an administrator at a keyboard. Every script there ran as SYSTEM through the Azure run command | NOT RUN |
 | The notification for a renamed large file on screen. The rename, the journal entry and the missing receipt were checked in each guest | NOT RUN |
 
-The executable used for the VM runs was built from this source tree before this page, the README and the evidence files were written. After it was built, two files outside the bundle changed and nothing inside it: `tests/acceptance/Accept.ps1` got the refusal-check fix described above, before the three complete runs, and `packaging/Setup.ps1` was rewritten with CRLF line endings, which is how a checkout writes it. The `setup.ps1` the guests ran and the one published with the release are the same bytes, SHA-256 `B9C5C0959B58357634C98BDDDC69F909A1EF6084C679446F07222047C197EF5B`. The documentation is packed into the bundle, so the committed tree builds an executable with a different hash and the same code and scripts. Any later change to the service, the tray agent, the installer or `Harden.ps1` makes these runs out of date until they are repeated.
+The 5.0.0 executable used for the VM runs in sections 1 to 3 was built from its source tree before this page, the README and the evidence files were written. After it was built, two files outside the bundle changed and nothing inside it: `tests/acceptance/Accept.ps1` got the refusal-check fix described above, before the three complete runs, and `packaging/Setup.ps1` was rewritten with CRLF line endings, which is how a checkout writes it. The `setup.ps1` the guests ran and the one published with the release are the same bytes, SHA-256 `B9C5C0959B58357634C98BDDDC69F909A1EF6084C679446F07222047C197EF5B`. The documentation is packed into the bundle, so the committed tree builds an executable with a different hash and the same code and scripts. Any later change to the service, the tray agent, the installer or `Harden.ps1` makes these runs out of date until they are repeated.
 
 Independent peer review by a teammate is pending. The code review mentioned above was done by a second automated reviewer, not a person.
