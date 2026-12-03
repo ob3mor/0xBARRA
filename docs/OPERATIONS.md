@@ -58,7 +58,7 @@ irm https://github.com/ob3mor/0xBARRA/releases/latest/download/setup.ps1 | iex
 
 `setup.ps1` downloads `0xBARRA.exe` from the latest release into a new folder only administrators and SYSTEM can write, refuses it unless its SHA-256 matches the `SHA256SUMS.txt` published with the release, says what it will do and waits for you to type YES. Then it runs the same `admin\Install.ps1` as below and deletes the download. The hash comes from the same release, so it catches a damaged download but trusts GitHub. The executable is not code-signed.
 
-From a script, pass the answer instead of typing it. `-Version v5.0.0` pins a release, and `-Notifications On|Off` is passed to the installer:
+From a script, pass the answer instead of typing it. `-Version v5.1.0` pins a release, and `-Notifications On|Off` is passed to the installer:
 
 ```powershell
 & ([scriptblock]::Create((irm https://github.com/ob3mor/0xBARRA/releases/latest/download/setup.ps1))) -ConfirmChange
