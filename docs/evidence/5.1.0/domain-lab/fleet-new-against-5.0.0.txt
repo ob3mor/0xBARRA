@@ -1,0 +1,18 @@
+0xBARRA 5.1.0 on a two-computer domain lab, 2026-12-03. This is NOT the VirtualBox acceptance of tests/acceptance: it covers what those guests, which have no network, cannot show.
+Lab: two virtual machines in Azure, in a private network with no public address, domain barra.lab. BARRA-DC: Windows Server 2022 Datacenter Azure Edition 20348, domain controller. BARRA-M1: Windows Server 2025 Datacenter Azure Edition 26100, member server. Defender active on both.
+Each script ran in the guest as SYSTEM through the Azure run command, not as an interactive administrator. Remoting between the two computers used the credential of a domain administrator.
+Executable SHA-256: 9D34C2B675C9209C30C2DA25CDA4204361C38C18CB02DD391348E04C0EE05404 (the file in the v5.1.0 release), fetched from the lab's own private storage and checked in the guest before it was installed. It was not downloaded from GitHub.
+Every sample is inert: plain text with a deceptive name, a header with no code in it, or a copy of ping.exe or cmd.exe from Windows that only pings its own computer.
+Script: tests/lab/guest-fleet.ps1 on BARRA-DC (5.1.0) against BARRA-M1 while it still had 5.0.0
+
+=== 0xBARRA Azure lab, Fleet.ps1 between two computers, 2026-12-03 19:44:30Z ===
+INFO | from | BARRA-DC.barra.lab (Microsoft Windows Server 2022 Datacenter Azure Edition) to BARRA-M1, as NT AUTHORITY\SYSTEM with the credential of a domain administrator
+INFO | Fleet.ps1 | installed 0xBARRA here=5.1.0 sha256=139F097FDF61BC85728A5091AA656AB8929A5C430728A6CA863FE62DD7B4F8CE
+PASS | remoting to the other computer works and it is a different computer | BARRA-M1|Microsoft Windows Server 2025 Datacenter Azure Edition|5.0.0
+PASS | the other computer is put in strict enforce with one watch folder, by its own Set-Settings.ps1 | strict/enforce after_s=6 watch=C:\BarraLab\uploads
+PASS | Status: one row for the other computer, matching what it says itself | computer=BARRA-M1 health=online shield=enforce profile=strict held=0 version=5.0.0
+PASS | -ListPath: both computers in one table, this one asked directly and the other over remoting | BARRA-DC=online/enforce/strict BARRA-M1=online/enforce/strict
+PASS | Settings: changes the other computer and keeps its watch folder | without -ConfirmChange refused; strict -> balanced row=changed, watch folder [C:\BarraLab\uploads], interval and stopping kept; put back to strict row=changed
+PASS | Quarantine, Journal and Restore on the other computer | sample taken there; Quarantine rows=1 with it; Journal rows=1 with its quarantine; Restore state=restored and the file was back
+PASS | a computer that is not there is reported, not thrown | health=unreachable
+=== DONE fleet, failed=0 ===

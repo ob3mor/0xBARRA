@@ -1,0 +1,15 @@
+0xBARRA 5.1.0 on a two-computer domain lab, 2026-12-03. This is NOT the VirtualBox acceptance of tests/acceptance: it covers what those guests, which have no network, cannot show.
+Lab: two virtual machines in Azure, in a private network with no public address, domain barra.lab. BARRA-DC: Windows Server 2022 Datacenter Azure Edition 20348, domain controller. BARRA-M1: Windows Server 2025 Datacenter Azure Edition 26100, member server. Defender active on both.
+Each script ran in the guest as SYSTEM through the Azure run command, not as an interactive administrator. Remoting between the two computers used the credential of a domain administrator.
+Executable SHA-256: 9D34C2B675C9209C30C2DA25CDA4204361C38C18CB02DD391348E04C0EE05404 (the file in the v5.1.0 release), fetched from the lab's own private storage and checked in the guest before it was installed. It was not downloaded from GitHub.
+Every sample is inert: plain text with a deceptive name, a header with no code in it, or a copy of ping.exe or cmd.exe from Windows that only pings its own computer.
+Script: tests/lab/guest-extra.ps1 Part=D on BARRA-M1
+
+=== 0xBARRA Azure lab, installed-service checks part D, 2026-12-03 20:29:52Z ===
+INFO | computer | BARRA-M1 os=Microsoft Windows Server 2025 Datacenter Azure Edition build=26100 as=NT AUTHORITY\SYSTEM 0xBARRA=5.1.0 cli sha256=BDA1CFA624B46E0D...
+PASS | settings for these checks: strict, enforce, one watch folder | strict/enforce after_s=0.2 roots=14; held items left by earlier lab checks and deleted now=0, held=0
+PASS | a deceptive file over 256 MB that is already running is renamed, and the program is left running | a copy of ping.exe padded to 257 MB, running, then moved into the watch folder as archive.pdf.exe: renamed to .0xBARRA-blocked after 1 s, journal renamed, no receipt, and the program was still running 6 s later. As documented: the name is defused, the running program is not ended
+PASS | a standard user is set up, and the service is watching their folders with stopping on | user=BARRA-M1\barrastd administrator=False (a local account, started by a scheduled task, not signed in at the console); roots 14 -> 18; stopping on
+PASS | programs a standard user starts from deceptive names are ended, with the process one of them started, and quarantined | a copy of ping.exe and a copy of cmd.exe that had started Windows' own ping.exe (child seen=True): both ended, the child too, journaled terminated, and both files held 0.2 s after the go
+PASS | OBSERVED: a program started under a plain name, whose file is then renamed to a deceptive one | 30 s after the rename: program still running=True, file still in Downloads=True, journal for it=[in-use], status="A flagged file is in use by a running program. It will be quarantined when the program exits.". After the lab script ended the program itself, the file was taken after 10.1 s. The service finds a program by the name Windows recorded when it started, so a file renamed while its program runs is not matched
+=== DONE extra part D, failed=0 ===

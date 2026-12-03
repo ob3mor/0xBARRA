@@ -1,0 +1,157 @@
+0xBARRA 5.1.0 acceptance on an isolated virtual machine, 2026-12-03. The release executable, built from commit 91f4266.
+Guest: VirtualBox, Windows Server 2022 Standard Evaluation 20348, Desktop Experience, 1 CPU, 4 GB RAM, no network adapter, Defender active.
+Executable SHA-256: 9D34C2B675C9209C30C2DA25CDA4204361C38C18CB02DD391348E04C0EE05404 (the same file on every guest, and the file in the v5.1.0 release).
+Previous release for the upgrade checks: the v5.0.0 release file, SHA-256 526C18B85F1BFFD03EB3E83CA52F06206447914BFC020CFF8AE1535B482D651F.
+Driven from the host by tests/acceptance/Run-Acceptance.ps1 -PreviousExecutable; the guest ran tests/acceptance/Accept.ps1 elevated. The guest was returned to its snapshot afterwards.
+Every sample is inert: text with a deceptive name, an empty file with a deceptive name, a copy of a Windows tool, or a shortcut whose command only exits. The unsigned program is the 0xBARRA executable. The running programs are copies of ping.exe.
+Three phases of one run on the same guest: main, boot after a guest restart, final.
+
+=== 0xBARRA acceptance, phase main, 2026-12-04 07:03:54Z ===
+INFO | guest | Microsoft Windows Server 2022 Standard Evaluation build 20348 | model=VirtualBox | domain=False | cpus=1 | ram_mb=4077 | server=True
+INFO | network adapters up | 0
+INFO | defender | service=True antivirus=True realtime=True tamper=False
+INFO | release sha256 | 9D34C2B675C9209C30C2DA25CDA4204361C38C18CB02DD391348E04C0EE05404
+PASS | clean guest | no prior installation
+PASS | extract bundle | 449 files
+INFO | bundle folder write access | only SYSTEM, administrators and the account that extracted it can write to C:\Barra\admin
+PASS | install refuses without -ConfirmChange | refused
+PASS | Install.ps1 | health=online version=5.1.0 host=Windows service install_s=10
+PASS | notifications registered at install | server: no Run value (Install default -Notifications Auto is off on Windows Server)
+PASS | server: Set-Notifications on adds the registration and off removes it | on: added, off: removed, left ON for phase boot
+PASS | server: agent started when notifications were turned on, not elevated | pid=4896 session=1 explorer_session=1 owner=BarraQA elevated=False token_type=limited agents=1 seen_after_s=0
+PASS | service runs as LocalSystem, automatic, with restart actions | account=LocalSystem mode=Auto pid=2996 actions=restart/5000,restart/5000,restart/60000 reset_s=86400 on_error_exit=1
+PASS | state directory is administrators and SYSTEM only | S-1-5-18,S-1-5-32-544
+PASS | shield starts in audit and watches real profile folders | mode=audit roots=9 profile=basic after_s=0.2
+PASS | agent poll as administrator | exit=0, a snapshot was read (tries=1)
+PASS | dashboard frames as administrator | overview, detections, quarantine, alerts, policies and shield exit 0; overview shows ONLINE (most tries for one view=1)
+INFO | dashboard overview frame |
+INFO | dashboard overview frame |
+INFO | dashboard overview frame |
+INFO | dashboard overview frame |
+INFO | dashboard overview frame |
+INFO | dashboard overview frame |           Audit only  basic  Windows service  ONLINE
+INFO | dashboard overview frame |           Audit only: files are recorded, not moved yet.
+INFO | dashboard overview frame |
+INFO | dashboard overview frame |          Turn on quarantine
+INFO | dashboard overview frame |           1  Detections      what was flagged, by file name
+INFO | dashboard overview frame |           2  Quarantine      held files: put one back or delete it
+INFO | dashboard overview frame |           3  Protection      how strict the shield is, and turning it on
+INFO | dashboard overview frame |           4  Hardening       stop unknown programs from starting at all
+INFO | dashboard overview frame |           5  Scan a folder   check files now, without moving anything
+INFO | dashboard overview frame |           6  More            blocklist, firewall, diagnostics
+INFO | dashboard overview frame |    move   enter open   / find   ? help   q quit                         5.1.0
+PASS | create standard user with a profile | BARRA-SRV\barrastdc122d3
+PASS | new profile is picked up within a minute | roots=13 after_s=14.1
+PASS | standard user reads status but not quarantine | status ok, quarantine denied (exit 2)
+PASS | agent poll as the standard user | exit=0, a snapshot was read (tries=1)
+PASS | dashboard frames as the standard user | overview, detections, quarantine, alerts, policies and shield exit 0; overview shows ONLINE (most tries for one view=1)
+PASS | standard user's dashboard offers no settings | home lists My files, Scan a folder and Help, and none of Protection, Hardening, Quarantine, Detections, More; protection and hardening exit 0 and need an administrator; keys "left enter y" on protection saved nothing; settings.json byte-identical
+PASS | audit records and leaves the file | journal_after_s=1.3 file_present=True
+PASS | Set-Settings strict enforce | enforce_after_s=5.2
+PASS | an extra watch folder from settings is protected, and a system folder is refused | watched_after_s=10.9 gone_after_s=1 system_folder=refused
+PASS | Set-Settings changes only what is named | interval_only=profile, mode, watch folder and stopping kept; no_setting_named=refused short_name=refused; interval put back
+PASS | file flagged during audit is taken once enforcing | gone_after_s=0
+PASS | deceptive name in my Downloads is quarantined | gone_after_s=1
+PASS | deceptive file too large to quarantine is renamed where it is | bytes=268500992 renamed_after_s=1 new_name=archive-79a184.pdf.exe.0xBARRA-blocked journal=renamed receipt=none
+PASS | deceptive name in another user's Downloads is quarantined | gone_after_s=1
+PASS | deceptive name on the Public Desktop is quarantined | gone_after_s=1
+PASS | file written by the standard user is quarantined | gone_after_s=1
+PASS | standard user is shown their own file names and not another user's | standard user sees usr-923440.pdf.exe and pub-923440.pdf.exe, not own-923440.pdf.exe, and no path; elevated administrator sees all three; labels in the standard user's frame: Downloads=True Public Desktop=True
+INFO | standard user detections frame |   0xBRR  My files   ONLINE   ENFORCING
+INFO | standard user detections frame |   Your own flagged files and files from shared folders. Other users' files are
+INFO | standard user detections frame | not shown to you.
+INFO | standard user detections frame |     23:05:45  pub-923440.pdf.exe  quarantined  from Public Desktop
+INFO | standard user detections frame |               Name ends in .pdf.exe  suspicious
+INFO | standard user detections frame |     23:05:45  usr-923440.pdf.exe  quarantined  from Downloads
+INFO | standard user detections frame |               Name ends in .pdf.exe  suspicious
+INFO | standard user detections frame |     23:05:44  statement.pdf.exe  quarantined  from Downloads
+INFO | standard user detections frame |               Name ends in .pdf.exe  suspicious
+INFO | standard user detections frame |     23:05:43  timetable.xlsx.exe  quarantined  from Public Desktop
+INFO | standard user detections frame |               Name ends in .xlsx.exe  suspicious
+INFO | standard user detections frame |     23:05:42  payslip.pdf.exe  quarantined  from Downloads
+INFO | standard user detections frame |               Name ends in .pdf.exe  suspicious
+INFO | standard user detections frame |   5 since the service started. An administrator can put a quarantined file back.
+INFO | standard user detections frame |    move   enter open   esc back   q quit                                5.1.0
+PASS | program behind a picture extension is quarantined | gone_after_s=1
+PASS | shortcut made by Windows with a hidden encoded command is flagged | removed by 0xBARRA after_s=1.4 level=block score=90 findings=[shortcut-interpreter,encoded-command,stealth-launch] bytes=1504
+PASS | internet-marked unsigned file is quarantined | gone_after_s=0.9
+PASS | internet-marked Microsoft-signed file is kept | still present after 8.1 s (inspected +2, copy of msedge.exe)
+PASS | ordinary files are kept | still present after 8.2 s (inspected +2) setup.exe, readme.txt and build.cmd present
+PASS | file behind a junction is not touched | C:\Lab\outside\invoice.pdf.exe untouched after 8.5 s, and so was a file written through the junction
+PASS | folder moved into Downloads is swept | gone_after_s=1.4
+PASS | Downloads folder deleted and recreated is protected again | gone_after_s=1.2 (renamed away, deleted=True, recreated)
+PASS | quarantine holds the taken files with receipts | held=14 inspected=17 flagged=14 quarantined=12 skipped=0
+PASS | restore returns the file and the shield leaves it alone | restored and still present after 8.3 s (inspected +1)
+PASS | restore keeps the Mark of the Web | ZoneId=3 preserved, still present after 8.5 s
+PASS | administrator restores a held file from the dashboard | held after 1 s, selected row was dash-500d0f.pdf.exe, frame says Restored, file back and still present after 8.3 s (inspected +2), receipt=restored
+PASS | standard user cannot manage quarantine from the dashboard | exit=0, the frame asks for an administrator (held on this computer=True), held stays 12 (tries=1)
+PASS | fleet view reports this computer | one row for BARRA-SRV: health=online shield=enforce profile=strict held=12 as status says; quarantine rows=12; Settings without -ConfirmChange refused (exit 1), with it: changed, service still strict/enforce; watch folders kept=1
+PASS | administrator changes protection from the dashboard and the service follows | keys "left enter y": frame says Saved, settings.json strict -> balanced with shield enforce, watch folders (1), guard mode, interval and stopping unchanged, service followed after 2.6 s; then put back to strict/enforce
+INFO | fleet view over remoting on the loopback | not set up, so not checked: a plain Invoke-Command to localhost does not work: st -ScriptBlock { $env:COMPUTERNA ... + ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ + CategoryInfo : OpenError: (localhost:String) [], PSRemotingTransp ortException + FullyQualifiedErrorId : AccessDenied,PSSessionStateBroken | Remoting before: enabled=True WinRM=Running/Auto. Done by this check: Enable-PSRemoting (exit 0). WinRM now=Running
+PASS | quarantine event is written to the Application log without a path | events=15 provider=Barra.Service level=Warning
+INFO | race: deceptive program launched immediately after it is written | ran_before_inspection=True removed_after_s=1 ended_by_shield=False exit=0
+INFO | race: same program launched 3 s after it is written | ran=False still_on_disk=False
+PASS | a flagged program that is running is stopped and quarantined at once | ended_by_the_shield_after_s=1.1 (exit code -1) file_gone_after_s=1.1 receipt=held journal=[terminated,quarantine] status=online detections_row=stopped bystander_still_running=True
+PASS | with -LeaveRunning a flagged running program is reported and taken once it exits | in_use_logged_after_s=1.4 degraded_after_s=5 program_ended_at_s=6 taken_after_exit_s=1 (limit 150) receipt=held online_again_after_s=4.9
+PASS | malformed pipe frames from a standard user do not stop the service | pid unchanged 2996
+PASS | invalid settings are ignored and the last valid ones stay active | degraded_after_s=4.1 kept=strict/enforce online_again_after_s=2.6
+PASS | Windows restarts the service after it is killed | restarted_after_s=5.7 enforcing_after_s=3.9 pid 2996 -> 1392
+PASS | stage a signed feed | verified_after_s=1.5 active=2
+PASS | balanced: feed hash is quarantined under an ordinary name, other content is kept | gone_after_s=1 finding=feed-hash, other content still present after 8.5 s
+PASS | balanced: a merely suspicious file is recorded, not taken | still present after 8.8 s, recorded in the journal
+PASS | a tampered feed is rejected and re-staging recovers | rejected_after_s=2.6 verified_again_after_s=2.5
+PASS | firewall transaction: apply, read back, restore | remote=203.0.113.77 service_saw_it_after_s=1.5 restored=True
+PASS | expired firewall batch is removed by the service | removed_after_s=205.4 (rule applied 8 s into an indicator lifetime of 210 s) receipt=restored
+PASS | record policy baseline | registry=[EnableSmartScreen=<absent>;ShellSmartScreenLevel=<absent>;NoDriveTypeAutoRun=<absent>;NoAutorun=<absent>;EnableScriptBlockLogging=<absent>;ProcessCreationIncludeCmdLine_Enabled=<absent>;Enabled=<absent>] asr=[none] applocker_chars=31 local_applocker_chars=31 appidsvc=Stopped wsh_runs=True
+INFO | Harden preview (audit) | defender=readable applocker=would install 0xBARRA rules in Audit mode registry_changes=6 asr_changes=9
+INFO | unsigned program for the standard user before hardening | exit=0 signature=NotSigned
+PASS | Harden apply Audit | id=a7d09d7e-1371-47a2-b2c6-e2272d59696a skipped=[] asr_actions=[2,2,2,2,2,2,2,2,2] applocker=[Exe=AuditOnly,Msi=AuditOnly,Script=AuditOnly] appidsvc=Running
+PASS | Audit: standard user still runs a program from a user-writable folder | ran
+INFO | Audit: AppLocker event 8003 for that program | observed_after_s=145.1
+PASS | Harden restore after Audit returns the exact baseline | registry, ASR and AppLocker match the baseline (appidsvc=Stopped)
+PASS | Harden apply Enforce | id=d9a9f93a-9318-4634-91d4-cfe7518c7d03 skipped=[] asr_actions=[1,1,1,1,1,1,1,1,1] applocker=[Exe=Enabled,Msi=Enabled,Script=Enabled] appidsvc=Running policy=[EnableSmartScreen=1;ShellSmartScreenLevel=Block;NoDriveTypeAutoRun=255;NoAutorun=1;EnableScriptBlockLogging=1;ProcessCreationIncludeCmdLine_Enabled=1;Enabled=0]
+PASS | Enforce: standard user cannot run a program from a user-writable folder | blocked_after_s=0.1 win32_error= error=[This command cannot be run due to the error: This program is blocked by group policy. For more information, contact your system administrator.]
+INFO | Enforce: AppLocker event 8004 for that program | observed_after_s=0
+PASS | Enforce: Windows programs, the 0xBARRA CLI and administrators still work | System32 ok, CLI ok, administrator ok, service online
+PASS | Enforce: notification agent and dashboard still start for the standard user | notify --once exit=0 (tries=1), tui --snapshot exit=0 showing ONLINE (tries=1)
+INFO | Enforce: PowerShell language mode for the standard user | ConstrainedLanguage
+PASS | Enforce: Windows Script Host is disabled | exit=1 CScript Error: Windows Script Host access is disabled on this machine. Contact your administrator for details.
+PASS | Harden restore after Enforce returns the exact baseline | baseline matches, standard user runs the program again after_s=0.3 (appidsvc=Running)
+PASS | set strict enforce for the reboot check | held=17 inspected=52 flagged=2 quarantined=1 skipped=0 standard_user_kept=barrastdc122d3
+INFO | service resource use | cpu_seconds=2.1 working_set_mb=71 handles=425 threads=12
+=== DONE phase main, failed=0 ===
+=== 0xBARRA acceptance, phase boot, 2026-12-04 07:21:35Z ===
+PASS | service started by itself after reboot | pid=1840 seconds_since_boot=235 service_started_s_after_boot=9 mode=Auto restart=boot time differs from phase main by 1066 s
+PASS | settings and quarantine survived the reboot | profile=strict shield=enforce roots=13 held=17
+PASS | shield quarantines after reboot | gone_after_s=1
+PASS | agent started at sign-in, in the interactive session, not elevated | pid=4132 session=1 explorer_session=1 owner=BarraQA elevated=False token_type=limited seen_after_s=0
+INFO | agent registered its tray icon | not available on this Windows
+MARK | notify-screenshot | start
+MARK | notify-screenshot | end
+PASS | notification on quarantine | quarantined_after_s=1 agent_pid=4132 alive before and after, own_window_minimised=True. The script cannot see the notification: the visual proof is the outside screenshot taken between the MARK lines
+PASS | Set-Notifications off removes the registration and ends the agent | run_value=absent agents_before=1 agents_after=0 after_s=0
+PASS | Set-Notifications on restores the registration | run_value="C:\Program Files\0xBARRA\cli\0xBARRA-notify.exe" and the agent is running again: pid=848 session=1 explorer_session=1 owner=BarraQA elevated=False token_type=limited agents=1 seen_after_s=0
+PASS | remove the standard user and its profile | removed barrastdc122d3 and C:\Users\barrastdc122d3
+PASS | Remove.ps1 unregisters the service and the tray registration | service gone, Run value gone (was present=True), agents ended (running before=1, relaunched for this check=False), state kept
+=== DONE phase boot, failed=0 ===
+=== 0xBARRA acceptance, phase final, 2026-12-04 07:23:17Z ===
+PASS | the uninstall kept the folder, its settings and the held files | service absent, folder kept with profile=strict shield=enforce held_on_disk=19
+INFO | Install.cmd administrator test | fltmc_exit=0 server_service=Running (Install.cmd treats a non-zero exit as "not an administrator")
+PASS | Install.cmd refuses any other answer | answered NO: exit=1, no service, kept settings untouched
+PASS | install over a kept folder reuses settings and quarantine | exit=0 health=online profile=strict shield=enforce (as before the uninstall) held=19 (as on disk before) run_value_present=False agents=0 installer_said_kept=True install_s=15
+PASS | Uninstall.cmd removes the service and the tray registration | exit=0 service gone, Run value gone, folder kept=True
+PASS | Remove.ps1 -RemoveData deletes the installation folder | exit=0, C:\Program Files\0xBARRA is gone, run from the installed folder itself
+PASS | -Notifications Off leaves no registration | service online, no Run value, agent program installed but neither registered nor started (fresh folder=True)
+PASS | Remove.ps1 after the -Notifications Off install | service gone, no Run value, folder kept=True
+PASS | in-place repair from the installed folder | exit=0 service online, no Run value, repair_s=3
+PASS | install as SYSTEM, the way a deployment tool does | exit=0 as SYSTEM in 10 s, service online, server: no Run value and no agent
+PASS | Setup.ps1 without a YES installs nothing | non-interactive, no -ConfirmChange: exit=1, no service, no program folder, no setup folder
+PASS | Setup.ps1 refuses an executable whose SHA-256 does not match | exit=1, no service, no program folder, no setup folder
+PASS | Setup.ps1 in its one-line form installs from the release executable | exit=0 in 24 s, hash checked, service online, profile=basic shield=audit, setup folder removed, run_value_present=False
+PASS | Setup.ps1 refuses to install over an installed copy | exit=1, says it is already installed and how to upgrade, installed service still online
+PASS | the previous release installs, for the upgrade test | sha256=526C18B85F1BFFD03EB3E83CA52F06206447914BFC020CFF8AE1535B482D651F version=5.0.0 health=online shield=audit
+PASS | the new Fleet.ps1 changes the settings of the previous release and keeps the rest | installed script writes the whole file=True, row=changed, now strict/enforce with interval 4, the watch folder and stopping off all kept
+PASS | upgrade from the previous release keeps settings, quarantine, the allowlist and the journal | version 5.0.0 -> 5.1.0 in 6 s; strict/enforce, interval, watch folder and stopping off kept; held file still held and restored intact; allowlisted file left alone (inspected +1); new sample in the kept folder gone_after_s=1; journal entry from before readable
+PASS | final cleanup leaves nothing installed | service, Run value, agent processes and C:\Program Files\0xBARRA are all gone
+INFO | summary | pass=17 fail=0 info=1
+=== DONE phase final, failed=0 ===

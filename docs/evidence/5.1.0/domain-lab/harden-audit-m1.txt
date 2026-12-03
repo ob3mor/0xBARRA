@@ -1,0 +1,17 @@
+0xBARRA 5.1.0 on a two-computer domain lab, 2026-12-03. This is NOT the VirtualBox acceptance of tests/acceptance: it covers what those guests, which have no network, cannot show.
+Lab: two virtual machines in Azure, in a private network with no public address, domain barra.lab. BARRA-DC: Windows Server 2022 Datacenter Azure Edition 20348, domain controller. BARRA-M1: Windows Server 2025 Datacenter Azure Edition 26100, member server. Defender active on both.
+Each script ran in the guest as SYSTEM through the Azure run command, not as an interactive administrator. Remoting between the two computers used the credential of a domain administrator.
+Executable SHA-256: 9D34C2B675C9209C30C2DA25CDA4204361C38C18CB02DD391348E04C0EE05404 (the file in the v5.1.0 release), fetched from the lab's own private storage and checked in the guest before it was installed. It was not downloaded from GitHub.
+Every sample is inert: plain text with a deceptive name, a header with no code in it, or a copy of ping.exe or cmd.exe from Windows that only pings its own computer.
+Script: tests/lab/guest-harden.ps1 Mode=Audit on BARRA-M1
+
+=== 0xBARRA Azure lab, hardening on a domain member (Audit), 2026-12-03 19:47:40Z ===
+INFO | computer | BARRA-M1 os=Microsoft Windows Server 2025 Datacenter Azure Edition build=26100 as=NT AUTHORITY\SYSTEM 0xBARRA=5.1.0 Harden.ps1 sha256=F8297D926BDAE97493B440D79F1529E650C6FCC8F9E84B1BE398EAF91D0A940C
+PASS | the computer is a member of a domain, and its secure channel to the domain works | domain=barra.lab role=3 (member server) secure_channel=ok
+PASS | record the policy baseline; no hardening is applied | registry=[EnableSmartScreen=<absent>;ShellSmartScreenLevel=<absent>;NoDriveTypeAutoRun=<absent>;NoAutorun=<absent>;EnableScriptBlockLogging=<absent>;ProcessCreationIncludeCmdLine_Enabled=<absent>;Enabled=<absent>] asr=[none] applocker_chars=31 local_applocker_chars=31 saved=C:\BarraLab\harden-baseline-Audit-20261203-194741.json
+PASS | Preview is read-only on a domain member | defender=readable applocker=would install 0xBARRA rules in Audit mode registry_changes=6 asr_changes=9
+PASS | Apply without -AllowManaged is refused and changes nothing | exit=1; the message says the computer is joined to a domain, that nothing was changed, and to add -AllowManaged if this is intended; no new receipt was written, and the policy is equal to the baseline
+PASS | Apply Audit with -AllowManaged warns, commits and reads back | id=540b337a-c53c-471b-85c4-687c90789b60 skipped=[] asr_actions=[2,2,2,2,2,2,2,2,2] applocker=[Exe=AuditOnly,Msi=AuditOnly,Script=AuditOnly] appidsvc=Running
+PASS | a Group Policy refresh from the domain leaves the applied settings in place | gpupdate /force exit=0; registry, ASR and AppLocker as applied (this lab domain has only the two default policies)
+PASS | Restore returns the exact baseline | registry, ASR and AppLocker match the baseline after 0 s, receipt=restored, appidsvc=Running
+=== DONE harden Audit, failed=0 ===

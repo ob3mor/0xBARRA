@@ -30,7 +30,7 @@ When the policy says quarantine and the file is a running program, the service e
 
 Known weaknesses, not fixed:
 
-- **Rename to flag.** A user who can write to a watched folder can rename a running program's file to a name the shield flags, and the service ends that program. In a folder two users can write, such as the Public Desktop, that reaches another user's process. Nothing checks who owns the process.
+- **Naming a running program to flag it.** Nothing checks who owns the process, so a user who can give a running program's file a name the shield flags, in a folder two users can write such as the Public Desktop, could have the service end another user's process. By a plain rename this did not happen when it was tried: in the domain lab, on Windows Server 2025, a program whose file was renamed while it ran was not matched and not ended, because Windows went on reporting the old name for the process (see "What was not tested"). That is one Windows version and one way of renaming. A second name for the same file, a hard link, was not tried, and the match is by file identity and content, so treat this as open.
 - **The tree kill is broad.** `Kill(entireProcessTree: true)` at `RunningPrograms.cs:54` ends every descendant, including a browser the program opened and an elevated child. The .NET implementation walks process numbers, and its descendants are not held by a handle the way the matched process is.
 - **A flagged library is never stopped.** A flagged file loaded inside another process, the rundll32 pattern, stays "in use" until that process exits.
 - **A false positive now closes a program.** The verdict is static evidence. Under Strict, any unsigned program marked as downloaded is flagged, so a legitimate installer that is running is ended with its children.
@@ -84,11 +84,13 @@ Runs a fixed script block on each computer over PowerShell remoting. It adds no 
 
 - Unit tests, including a real junction, real file operations and a real running program that is stopped while a bystander copy is left alone.
 - The installed product on isolated Windows 11, Windows Server 2022 and Windows 10 virtual machines, as an administrator and as a standard user. See [VERIFICATION.md](VERIFICATION.md).
+- Version 5.1.0 on a two-computer domain lab, a Windows Server 2022 domain controller and a Windows Server 2025 member: the fleet script between them, hardening on the domain member, and the installed service against inert samples, including programs started by a standard user. The scripts ran as SYSTEM. See "The domain lab" in VERIFICATION.md.
 
 ## What was not tested
 
 - Any deliberate attack on the service: no fuzzing of the pipe beyond malformed frames, no race testing of the file operations, no attempt to exploit the weaknesses listed above.
-- A domain-joined computer, several users signed in at once, a physical computer.
+- A Windows 10 or 11 client joined to a domain, several users signed in at once, a physical computer under test.
+- Known and not fixed: a program whose file is renamed while it runs is not matched to the flagged file, so it is not ended and the file waits until the program exits (`src/Barra.Core/Shield/RunningPrograms.cs`, `ImagePath`). The comparison fails closed: nothing else is ended.
 - The two guarantees about process numbers and network paths in section 1 were checked by reading the code and by one unit test, not by an attack.
 
 ## Defects the automated review found

@@ -142,7 +142,7 @@ A new installation starts in Basic with the shield in audit, so you can see what
 
 ## Tested, not assumed
 
-Version 5.0.0 was installed on three isolated virtual machines, Windows 11 Pro, Windows Server 2022 and Windows 10 Enterprise, the same way you would install it. It passed 89 checks on Windows 11 and 88 on each of the other two, and failed none. Those include the one-line installer, run offline against the release executable. The checks that could not be made on a guest are named in the record.
+Version 5.1.0 was installed on three isolated virtual machines, Windows 10 Enterprise, Windows 11 Pro and Windows Server 2022, the same way you would install it. The published file itself was the one tested. It passed 93 checks on Windows 10, 94 on Windows 11 and 93 on Windows Server 2022, and failed none. Those include the one-line installer run offline against the release executable, and an upgrade from an installed 5.0.0.
 
 | Question | Result |
 | --- | --- |
@@ -150,19 +150,35 @@ Version 5.0.0 was installed on three isolated virtual machines, Windows 11 Pro, 
 | Does it leave normal files alone? | A Microsoft-signed download and ordinary `.exe`, `.txt` and `.cmd` files were kept |
 | What if the program is already running? | The shield ended it about one second later and quarantined its file. A copy of the same program under an ordinary name kept running |
 | Does hardening really block? | Windows refused an unsigned program for a standard user: "This program is blocked by group policy" |
-| Does rollback really undo? | Registry, ASR rules and AppLocker returned to the exact baseline, twice |
+| Does rollback really undo? | Registry, ASR rules and AppLocker returned to the exact baseline, twice on each machine |
 | Does each user see only their own files? | A standard user was shown their own file's name and a shared folder's, not the administrator's. The administrator saw all three |
 | Does it survive abuse? | Restarted 6 seconds after being killed, ignored malformed requests, started by itself after a reboot |
-| False positives? | 2 of 19,452 installed program and script files flagged, none at block level |
-| Under load? | 6,000 files in 4 seconds with 100 deceptive ones: all 100 taken, 5 seconds of CPU, 75 MB |
+| Does an upgrade keep my settings? | 5.0.0 to 5.1.0 kept the profile, the mode, the watch folder, a held file, the allowlist and the journal |
+| False positives? | 2 of 19,452 installed program and script files flagged, none at block level. Measured for 5.0.0 |
+| Under load? | 6,000 files in 4 seconds with 100 deceptive ones: all 100 taken, 5 seconds of CPU, 75 MB. Measured for 5.0.0 |
 
-The same testing found defects that unit tests could not reach, and they are fixed. The full record, including what has **not** been tested, is in [VERIFICATION.md](docs/VERIFICATION.md), with the raw output in [docs/evidence](docs/evidence).
+The same testing found defects that unit tests could not reach, and they are fixed. One was found by the acceptance of 5.1.0 itself: a first build failed on Windows 10 because `Harden.ps1` did not wait long enough for Windows to compile AppLocker rules. It was corrected, rebuilt and run again on all three machines before anything was published. The full record, including what has **not** been tested, is in [VERIFICATION.md](docs/VERIFICATION.md), with the raw output in [docs/evidence](docs/evidence).
 
-### Since 5.0.0
+### On a domain, between two computers
 
-The source has moved on since that release, and this page and the guides describe the source. **The 5.0.0 download does not have these changes**, and no new version has been released.
+The test machines above have no network. So 5.1.0 was also installed on two servers in a private lab network: a Windows Server 2022 domain controller and a Windows Server 2025 member. The one-line installer downloaded the release from GitHub and checked its hash. An installed 5.0.0 was upgraded on both. `Fleet.ps1` read and changed one computer from the other, including one that still had 5.0.0. Hardening on the domain member was refused without `-AllowManaged`, applied with it in Audit and in Enforce, survived a Group Policy refresh, and was put back exactly. Apply and Restore were then repeated nine more times, six on the member and three on the domain controller, and each ended on the exact baseline. Microsoft Edge downloaded a file with a deceptive name and the shield took it, and a second download whose only fault was coming from the internet was flagged by the mark Edge wrote on it.
 
-A review of 5.0.0 found defects, and they are fixed in the source:
+<table>
+  <tr>
+    <td width="50%"><img src="docs/evidence/5.1.0/domain-lab/m1-status.png" alt="Status and the fleet table on the member server"><br><b>Two computers, one table.</b> <code>Fleet.ps1</code> on the Server 2025 member, reading itself and the domain controller.</td>
+    <td width="50%"><img src="docs/evidence/5.1.0/domain-lab/m1-sample.png" alt="A deceptive file taken from Downloads"><br><b>Taken in a second.</b> A text file named <code>delivery-note.pdf.exe</code> is written to Downloads, is gone, and is in the journal.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/evidence/5.1.0/domain-lab/m1-fleet.png" alt="Quarantine and journal of both computers"><br><b>Held files and the journal, from both computers.</b></td>
+    <td><img src="docs/evidence/5.1.0/domain-lab/m1-harden.png" alt="Hardening refused on a domain member without -AllowManaged"><br><b>A domain member is not hardened by accident.</b> Without <code>-AllowManaged</code> nothing is changed.</td>
+  </tr>
+</table>
+
+These are captures of the member server's own screen. A lab script opened each window and ran the commands shown: the first line of every window says so, and nobody typed in them. The scripts ran as SYSTEM, both computers are servers, and every sample was plain text or a copy of a Windows tool. The scripts are in [tests/lab](tests/lab).
+
+### What 5.1.0 changed
+
+5.1.0 is 5.0.0 with the defects fixed that a review of it found:
 
 - `Set-Settings.ps1` changes only the settings you name. In 5.0.0, leaving one out put it back to its default, so a shield that was enforcing could go back to audit without a word.
 - A deceptive file too large to quarantine is renamed where it is, not just recorded.
@@ -171,10 +187,9 @@ A review of 5.0.0 found defects, and they are fixed in the source:
 - A program hidden in a document or picture name is recognised when its header lies beyond the first 4 KB.
 - Under a flood of files the oldest is inspected first and the folders take turns.
 - A watch folder that really is a Windows or Program Files folder is not watched, however it is spelled.
+- `Harden.ps1` waits for Windows to finish compiling AppLocker rules, and says why when a rollback is incomplete.
 
-An executable built from that source on 3 December 2026 was installed on the same three virtual machines and went through the same acceptance, which has two more checks than it had for 5.0.0. Windows 11 passed 91 and Windows Server 2022 passed 90, with none failed. Windows 10 passed 89 and failed one on its first run: a check in the test script read the shield's mode a moment too early. That check was corrected and the whole run repeated: 90 passed, none failed.
-
-Not every fix has been seen on an installed service. The first two in the list were, and so was the script refusing a system folder as a watch folder. The others rest on unit tests so far. Which is which, and what is still not run, is the first section of [VERIFICATION.md](docs/VERIFICATION.md).
+Most of these have now been seen on an installed service, in the three virtual machines or in the lab. The order in which waiting files are taken still rests on unit tests, and of the new double-click types only a deceptive web page was tried on an installed service. To upgrade from 5.0.0, run `admin\Remove.ps1 -ConfirmChange`, which keeps your settings and quarantine, and then install as above.
 
 ## Everyday commands
 
@@ -206,7 +221,8 @@ The `admin` scripts are in `%ProgramFiles%\0xBARRA\admin`, need an elevated Powe
 - **Hardening is not a complete allowlist.** It has AppLocker rules for programs, installers and scripts, and none for libraries. Programs that ship with Windows, such as `rundll32`, `regsvr32` and `mshta`, stay allowed because Windows needs them, so code can still be loaded through one of them. Some of the ASR rules and the shield's script findings are aimed at that, and they do not close it.
 - **Administrators are trusted.** Someone who is already an administrator can stop the service and change policy.
 - **One computer at a time.** `Fleet.ps1` reads many computers over remoting when you run it, but nothing is stored centrally.
-- **Not yet tried:** a physical computer, a domain-joined computer, the fleet script between two computers, a real browser download, and days of everyday use.
+- **A program whose file is renamed while it runs is not ended.** The shield finds a running program by the name its file had when it started. If the file is renamed or moved afterwards and only then becomes suspicious, the shield cannot take it while the program runs: status turns `degraded`, the journal says `in-use`, and the file is taken when the program exits. Found in the lab, the same in 5.0.0, not yet fixed.
+- **Not yet tried:** a physical computer under test, a Windows 10 or 11 client joined to a domain, a real OneDrive account, code signing, and days of everyday use by people who are not the developers.
 
 The [threat model](docs/THREAT_MODEL.md) explains each of these and how the service protects itself while working in folders that users control.
 
@@ -245,6 +261,7 @@ None of these installs anything or changes Windows policy.
 | `packaging` | Setup, install, settings, hardening, firewall, fleet, publish and verification scripts |
 | `tests/Barra.Tests` | 280 unit tests, including real file operations, a real junction and a real running program |
 | `tests/acceptance` | The installed-product acceptance: the script that runs inside a disposable VM and the host script that drives it |
+| `tests/lab` | The scripts for the two-computer domain lab: what needs a network, a domain or a second computer |
 | `examples` | Settings profiles, a feed sample and its schema |
 | `docs` | The guides above, the logo, the screenshots and the raw test evidence |
 
