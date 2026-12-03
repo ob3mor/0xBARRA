@@ -14,7 +14,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>0xBARRA</AssemblyName>
-    <Version>5.0.0</Version>
+    <Version>5.1.0</Version>
     <ApplicationIcon>..\..\packaging\barra.ico</ApplicationIcon>
   </PropertyGroup>
 </Project>
