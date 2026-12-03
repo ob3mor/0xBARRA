@@ -2,6 +2,58 @@
 
 This page separates what was run from what was not. A unit test or a development-console check is not evidence that the installed service protects a real profile or that Windows enforces a policy, so those are recorded separately from the virtual machine run.
 
+## After 5.0.0 · 2026-12-03 · not released
+
+A review of 5.0.0 found the defects below. They are fixed in the source on the branch `feature/review-fixes`. No version number was changed and nothing was released: the 5.0.0 download does not have these fixes, and everything from "Version 5.0.0" down this page describes that release as it was tested.
+
+| Defect in 5.0.0 | What it did | Now | Evidence |
+| --- | --- | --- | --- |
+| `Set-Settings.ps1` wrote every setting on each run | Leaving out `-ShieldMode` put an enforcing shield back to audit without a word, leaving out `-WatchFolder` removed the extra folders, and `-LeaveRunning` on its own, as the guides advised, asked for `-Profile` and then put the mode back to audit | Only the named settings change. `-RunningPrograms Stop\|Leave` and `-NoWatchFolders` are new. `Fleet.ps1` names only what it changes, and still carries the settings over for a computer that has the 5.0.0 script | VM, and the script's logic on the workstation |
+| A full quarantine was silent for the file | A flagged file that did not fit was counted as skipped. It was not journaled, its owner was not told, and it was not tried again. One standard user could fill all 1000 places | Journaled once as `quarantine-full`, shown to its owner, taken when room is made. One user's profile folders may fill 250 places | Unit tests only |
+| A file over 256 MB was only recorded | Padding a deceptive program past 256 MB kept it in place under its deceptive name | A deceptive name is renamed where it is, to `name.0xBARRA-blocked`, through the open handle. An honest large file is still only recorded | VM, development console, unit tests with a real junction |
+| Types that start on a double-click were not inspected | `.msc`, `.settingcontent-ms`, `.application`, `.appref-ms`, `.diagcab`, `.scf`, `.library-ms`, `.search-ms`, `.searchconnector-ms`, and a web page with a deceptive name such as `invoice.pdf.html` | Inspected. A web page is judged by its name alone | Unit tests, and the scan below |
+| OneDrive for work or school was not watched | Only a folder named exactly `OneDrive` was looked into, so `OneDrive - Name\Desktop` and `Documents` were not covered | Every folder of the profile whose name starts with `OneDrive`, up to eight | Unit tests only |
+| The newest file was inspected first | Under a flood the oldest files waited longest, and one folder could hold back the others | Oldest first, and the folders take turns | Unit tests only |
+| A watch folder was refused by its text only | `C:\PROGRA~1\...` or `C:\Windows.\...` in `settings.json` was watched | The service reads each folder's real location and leaves out a system folder. `Set-Settings.ps1` refuses those spellings | Unit tests, VM for the script |
+| A program header beyond the first 4 KB was missed | A program saved as `.jpg` or `.pdf` with a long DOS stub was not seen as a program | A document-named file that starts like a program is read for 256 KB | Unit tests only |
+| A file left in place was counted again on every look | `Flagged` rose on each write and each sweep | Counted, journaled and listed once | Unit tests only |
+| Smaller ones | A sweep skipped files with the System attribute, which any user can set. The Mark of the Web was truncated before the location check. `terminated` was not journaled when the capture after it failed. The Protection page did not offer to save a change of only the running-programs choice. `Barra.Core.dll` and `Barra.Service.exe` carried version 1.0.0. `Set-Notifications.ps1` help said no file is named. `AppLocker-Preview.ps1`, a laboratory helper, was shipped in the bundle | Fixed | Unit tests where one applies |
+| The allowlist cache compared only the file's write time | Two writes inside one tick of the clock left the service with the older list. Found when a test failed once in this work, not by the review | The file's length is compared as well | Six runs of the test suite since, none failed |
+
+AppLocker's scope was a finding too, and it is a limit, not a defect: the rules cover programs, installers and scripts, not libraries, and Windows' own programs stay allowed. It is now stated in the README and the threat model. Nothing was changed in `Harden.ps1`.
+
+**Installed on the three isolated VMs.** The same guests and the same three commands as for 5.0.0 below, one after another, with the executable `11C960E5F59A63EA97D90C86A696246346A8BE2A3D99A9A669CDE785D89DE5B0` built from this branch. Each guest was returned to its snapshot. The acceptance has two more checks than for 5.0.0: `Set-Settings.ps1` changes only what is named, and a deceptive file too large to quarantine is renamed where it is. The fleet check now also requires the watch folders to survive `-Action Settings`. The cleaned logs are in `docs/evidence/after-5.0.0`, and the 5.0.0 logs beside that folder are untouched.
+
+| Guest | Result | The two new checks |
+| --- | --- | --- |
+| Windows 11 Pro 26200 | 91 passed, none failed | Only the interval changed and the profile, mode, watch folder and stopping were kept. A call naming nothing and a short-name folder were refused. The 256 MB file was renamed after 1 second, journaled `renamed`, no receipt |
+| Windows Server 2022 | 90 passed, none failed. The loopback remoting check is INFO, as for 5.0.0 | The same, renamed after 1 second |
+| Windows 10 Enterprise 19045 | First run: 89 passed, 1 failed. Second run: 90 passed, none failed | The same in both runs, renamed after 1.2 seconds |
+
+The failure on Windows 10 was in the check "Setup.ps1 in its one-line form installs from the release executable": "a fresh install should start in audit, but the shield is starting". The check waited for the status to be online and then read the shield mode once. Health comes from the monitor's first cycle, and the shield reports its mode on its own two-second tick, so for a moment after a start the status is online while the mode still reads `starting`. That is how 5.0.0 behaves too: the check had passed five times by landing after the tick. It now waits for the mode before it compares, and the whole Windows 10 run was repeated with that one change to `Accept.ps1`. The Windows 11 and Server 2022 runs were made before that change, with the same executable, and passed that check as it was. The service was not changed: a status that reads online with the mode `starting` for up to about two seconds after a start is left as it is.
+
+The executable was built before this page and the files in `docs/evidence/after-5.0.0` were written, and before the one-check change to `Accept.ps1`, which is not part of the bundle. The documentation is packed into the bundle, so the committed tree builds an executable with a different hash and the same code and scripts. Any later change to the service, the tray agent, the installer or `Harden.ps1` makes these runs out of date until they are repeated.
+
+**On the development workstation.** Windows 11 Pro build 26300, .NET SDK 10.0.300, non-elevated. No service was registered and no policy, firewall rule or Defender setting was changed. The workstation has an installed 0xBARRA of its own, which was left alone.
+
+| Command or check | Result |
+| --- | --- |
+| `dotnet restore 0xBARRA.sln --locked-mode` | PASS |
+| `dotnet build 0xBARRA.sln --no-restore` | PASS, zero warnings |
+| `dotnet test 0xBARRA.sln --no-build` | PASS, 280 cases, none skipped. 240 before this work |
+| `packaging/Verify-Console.ps1` | PASS. It now also drops an empty 256 MB file named `archive.pdf.exe` into the watched temporary folder and checks that the service renames it, journals `renamed` and the dashboard shows it |
+| `packaging/Publish-Executable.ps1` then `Verify-Executable.ps1` | PASS. SHA-256 `11C960E5F59A63EA97D90C86A696246346A8BE2A3D99A9A669CDE785D89DE5B0`, 448 bundle checksums, one fewer than 5.0.0 because `AppLocker-Preview.ps1` is no longer shipped. Unsigned |
+| `Set-Settings.ps1` logic | The script, with `Common.ps1` replaced by stand-ins that point it at a temporary folder and skip the administrator check, under Windows PowerShell 5.1: 27 calls, three of them from a command line with `-File`. Naming one setting kept all the others, `-Profile basic` alone turned an enforcing shield down to audit and said so, a call that names nothing was refused, and so were a short name, a trailing dot, a Windows folder, a missing folder, and an unreadable settings file without both `-Profile` and `-ShieldMode`. This exercises the script's logic, not an installation |
+
+**Do the newly inspected types raise false alarms?** `0xBARRA scan`, which only reads, was run over `C:\Program Files`, `C:\Program Files (x86)`, `C:\Windows\System32`, the NuGet package cache and the VS Code extensions folder, once with the build from before this work and once with the new one. A scan stops at 20,000 files per folder, and the workstation's software has changed since 26 November, so these counts stand beside that day's measurement in section 4 and do not replace it.
+
+| Build | Files walked | Of an inspectable type | Flagged | Block-level |
+| --- | --- | --- | --- | --- |
+| Before this work | 81,525 | 19,713 | 3 | 0 |
+| After | 81,525 | 19,755 | 3 | 0 |
+
+The 42 more files are all in `System32`, the management console files and the other types that are now inspected, and none of them was flagged. The same three files were flagged by both builds, all as suspicious: a Node.js installer batch file and a PowerShell script that download and run code, and a PowerShell module script that starts PowerShell with an encoded command.
+
 ## Version 5.0.0 · 2026-11-29
 
 The same executable was installed on three isolated VirtualBox guests: Windows 11, Windows Server 2022 and Windows 10. Its SHA-256 is `526C18B85F1BFFD03EB3E83CA52F06206447914BFC020CFF8AE1535B482D651F`, and it is the file published as release v5.0.0. Each guest has one virtual CPU, 4 GB RAM, no network adapter and Microsoft Defender active, and is not domain joined. A temporary snapshot was taken before each run and restored afterwards, so each guest was left as it was found.
@@ -273,6 +325,9 @@ Found by reading the 4.0.0 code.
 | The one-line installer downloading from GitHub. The repository is private, so the release returns 404 to an anonymous request, and the guests have no network. What ran is `setup.ps1` handed the release executable offline in each guest, its 404 message on the workstation, and its download code against a local server (section 4). Downloading from the real release and `irm ... \| iex` from GitHub become testable once the repository is public | NOT RUN |
 | Code signing and release provenance. Builds are unsigned, and the hash `setup.ps1` checks comes from the same release as the executable | NOT RUN |
 | CI. GitHub did not start the workflow because of an account billing block, so the checks have run on one workstation and its three VMs only | NOT RUN |
+| From the changes after 5.0.0, on an installed service: a full quarantine and the retry once room is made, one user's share of 250, the order in which waiting files are taken, a work or school OneDrive folder, a watch folder in `settings.json` that is really a system folder, and a program header beyond the first 4 KB. These have unit tests only | NOT RUN |
+| The new `Fleet.ps1` against a computer that still has the 5.0.0 `Set-Settings.ps1`, and installing the new build over an installed 5.0.0 | NOT RUN |
+| The notification for a renamed large file on screen. The rename, the journal entry and the missing receipt were checked in each guest | NOT RUN |
 
 The executable used for the VM runs was built from this source tree before this page, the README and the evidence files were written. After it was built, two files outside the bundle changed and nothing inside it: `tests/acceptance/Accept.ps1` got the refusal-check fix described above, before the three complete runs, and `packaging/Setup.ps1` was rewritten with CRLF line endings, which is how a checkout writes it. The `setup.ps1` the guests ran and the one published with the release are the same bytes, SHA-256 `B9C5C0959B58357634C98BDDDC69F909A1EF6084C679446F07222047C197EF5B`. The documentation is packed into the bundle, so the committed tree builds an executable with a different hash and the same code and scripts. Any later change to the service, the tray agent, the installer or `Harden.ps1` makes these runs out of date until they are repeated.
 

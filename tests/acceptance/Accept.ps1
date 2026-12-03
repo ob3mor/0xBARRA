@@ -3045,6 +3045,9 @@ function Invoke-FinalPhase {
         $service = Get-BarraService
         if ($null -eq $service -or $service.State -ne 'Running') { throw 'the service is not running' }
         $null = Wait-OrThrow 'status online' 240 { (Get-Status).health -eq 'online' } 1000
+        # Health comes from the monitor's first cycle, and the shield reports its mode on its own two-second
+        # tick. For a moment after a start the status is online while the mode still reads "starting".
+        $null = Wait-OrThrow 'the shield to report its mode' 60 { (Get-Status).shield.mode -ne 'starting' } 500
         $status = Get-Status
         if ($status.shield.mode -ne 'audit') { throw ('a fresh install should start in audit, but the shield is ' + $status.shield.mode) }
         if ($installed.Output -notmatch 'SHA-256 checked') { throw 'the output does not say the hash was checked' }
