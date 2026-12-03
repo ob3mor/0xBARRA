@@ -1,0 +1,16 @@
+0xBARRA 5.1.0 on a two-computer domain lab, 2026-12-03. This is NOT the VirtualBox acceptance of tests/acceptance: it covers what those guests, which have no network, cannot show.
+Lab: two virtual machines in Azure, in a private network with no public address, domain barra.lab. BARRA-DC: Windows Server 2022 Datacenter Azure Edition 20348, domain controller. BARRA-M1: Windows Server 2025 Datacenter Azure Edition 26100, member server. Defender active on both.
+Each script ran in the guest as SYSTEM through the Azure run command, not as an interactive administrator. Remoting between the two computers used the credential of a domain administrator.
+Executable: 0xBARRA.exe of the v5.1.0 release, downloaded from GitHub in the guest by setup.ps1, which checked its SHA-256 9D34C2B675C9209C30C2DA25CDA4204361C38C18CB02DD391348E04C0EE05404 before installing. Run after the release was published.
+Every sample is inert: plain text with a deceptive name, a header with no code in it, or a copy of ping.exe or cmd.exe from Windows that only pings its own computer.
+Script: tests/lab/guest-upgrade.ps1 Version=v5.1.0 on BARRA-DC, from a 5.0.0 that the one-line installer had installed from GitHub just before
+
+=== 0xBARRA Azure lab, upgrade over the network, 2026-12-03 23:08:39Z ===
+INFO | computer | BARRA-DC domain=barra.lab role=5 os=Microsoft Windows Server 2022 Datacenter Azure Edition build=20348 as=NT AUTHORITY\SYSTEM
+INFO | new version from | the GitHub release v5.1.0
+PASS | the previous release is installed and set to strict enforce with its own Set-Settings.ps1 | version=5.0.0 strict/enforce after_s=4.2
+PASS | the previous release quarantines a deceptive file in the watch folder | gone_after_s=1.5 receipt=afb4a97d
+PASS | upgrade as the guide says: the installed Remove.ps1, then the one-line installer from GitHub | version 5.0.0 -> 5.1.0 in 30 s, downloaded v5.1.0, sha256=9D34C2B675C9209C30C2DA25CDA4204361C38C18CB02DD391348E04C0EE05404
+PASS | the upgrade kept the settings, the held file and the journal | strict/enforce, interval 4, watch folder and stopping off kept; held receipt and journal entry readable
+PASS | the new service protects the kept watch folder, and restores the file the old one held | new sample gone_after_s=1; old held file restored intact and left alone
+=== DONE upgrade, failed=0 ===

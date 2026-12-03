@@ -1,0 +1,24 @@
+0xBARRA 5.1.0, a diagnostic run on an isolated virtual machine, 2026-12-03. NOT an acceptance run. A FIRST BUILD THAT WAS NOT RELEASED, built from commit 926a4b5.
+Guest: VirtualBox, Windows 10 Enterprise Evaluation 19045, 1 CPU, 4 GB RAM, no network adapter, Defender active.
+Executable SHA-256: 5458AB88FD31F140FA868959C1F054955824B6D232AA22C6E0C062C4C6716796. This file is not in any release.
+What ran: a lab script that installed that build and applied and restored Audit hardening four times with a copy of Harden.ps1 that timed its own steps, to see how long Windows' AppLocker converter task takes. The times it measured are the basis for the change to Harden.ps1 in commit 91f4266.
+The second block is a second start of the same script on the same guest, which stopped at once because its work folder already existed. It measured nothing.
+
+=== 0xBARRA diag, hardening rollback, 2026-12-03 19:08:49Z ===
+INFO | guest | Microsoft Windows 10 Enterprise Evaluation build 19045 ram_mb=4077 free_mb=2241 cpus=1
+INFO | executable | sha256=5458AB88FD31F140FA868959C1F054955824B6D232AA22C6E0C062C4C6716796
+INFO | installed | in 15.2 s
+INFO | Harden.ps1 | sha256=4F1EAF9741CCAA00AE1EB8048C488A82F686DEFFD6106C05DC7984E824610CF2
+PASS | round 1 apply Audit | exit=0 in 16.1 s; gpupdate exit=0 in 6 s
+PASS | round 1 restore | exit=0 in 20.7 s receipt=restored guest_free_mb=2212; gpupdate exit=0 in 5 s ; converter was Ready before the start ; converter Ready after 1 s ; gpupdate exit=0 in 5 s ; converter was Ready before the start ; converter Ready after 2 s
+PASS | round 2 apply Audit | exit=0 in 12.5 s; gpupdate exit=0 in 5 s ; converter was Ready before the start ; converter Ready after 2 s
+PASS | round 2 restore | exit=0 in 22 s receipt=restored guest_free_mb=2197; gpupdate exit=0 in 5 s ; converter was Ready before the start ; converter Ready after 1 s ; gpupdate exit=0 in 5 s ; converter was Ready before the start ; converter Ready after 1 s
+PASS | round 3 apply Audit | exit=0 in 13.3 s; gpupdate exit=0 in 5 s ; converter was Ready before the start ; converter Ready after 2 s
+PASS | round 3 restore | exit=0 in 94.2 s receipt=restored guest_free_mb=2058; gpupdate exit=0 in 5 s ; converter was Running before the start ; converter Ready after 52 s ; gpupdate exit=0 in 5 s ; converter was Ready before the start ; converter Ready after 23 s
+PASS | round 4 apply Audit | exit=0 in 42.1 s; gpupdate exit=0 in 5 s ; converter was Ready before the start ; converter Ready after 29 s
+PASS | round 4 restore | exit=0 in 121.1 s receipt=restored guest_free_mb=1917; gpupdate exit=0 in 5 s ; converter was Ready before the start ; converter Ready after 79 s ; gpupdate exit=0 in 5 s ; converter was Ready before the start ; converter Ready after 20 s
+=== 0xBARRA diag, hardening rollback, 2026-12-03 19:27:07Z ===
+INFO | guest | Microsoft Windows 10 Enterprise Evaluation build 19045 ram_mb=4077 free_mb=1810 cpus=1
+INFO | executable | sha256=5458AB88FD31F140FA868959C1F054955824B6D232AA22C6E0C062C4C6716796
+FAIL | diag stopped | --extract exited 2: Choose a new directory under an existing parent. [line 114]
+=== DONE diag ===

@@ -1,0 +1,14 @@
+0xBARRA 5.1.0 on a two-computer domain lab, 2026-12-03. This is NOT the VirtualBox acceptance of tests/acceptance: it covers what those guests, which have no network, cannot show.
+Lab: two virtual machines in Azure, in a private network with no public address, domain barra.lab. BARRA-DC: Windows Server 2022 Datacenter Azure Edition 20348, domain controller. BARRA-M1: Windows Server 2025 Datacenter Azure Edition 26100, member server. Defender active on both.
+Each script ran in the guest as SYSTEM through the Azure run command, not as an interactive administrator. Remoting between the two computers used the credential of a domain administrator.
+Executable SHA-256: 9D34C2B675C9209C30C2DA25CDA4204361C38C18CB02DD391348E04C0EE05404 (the file in the v5.1.0 release), fetched from the lab's own private storage and checked in the guest before it was installed. It was not downloaded from GitHub.
+Every sample is inert: plain text with a deceptive name, a header with no code in it, or a copy of ping.exe or cmd.exe from Windows that only pings its own computer.
+Script: tests/lab/guest-extra.ps1 Part=A on BARRA-M1
+
+=== 0xBARRA Azure lab, installed-service checks part A, 2026-12-03 20:28:20Z ===
+INFO | computer | BARRA-M1 os=Microsoft Windows Server 2025 Datacenter Azure Edition build=26100 as=NT AUTHORITY\SYSTEM 0xBARRA=5.1.0 cli sha256=BDA1CFA624B46E0D...
+PASS | settings for these checks: strict, enforce, one watch folder | strict/enforce after_s=0.3 roots=14; held items left by earlier lab checks and deleted now=4, held=0
+PASS | a program header beyond the first 4 KB, under a picture name, is recognised | a 13 KB .jpg whose program header is at byte 12288, with no code in it: taken after 1 s, finding [masquerade]. The same file without the header signature was left alone for 16 s
+PASS | a folder named like a work OneDrive in a user profile is watched | roots 14 -> 15; a deceptive text file in <profile>\OneDrive - Barra Lab\Documents was taken after 1.5 s. This is a plain folder with that name: no OneDrive client and no account
+PASS | a watch folder in settings.json that is really inside Program Files is not watched | Set-Settings.ps1 refused the spelling C:\PROGRA~1\... (exit 1). Written into settings.json by hand: the service started, health=degraded, status says "A watch folder in settings is Windows, Program Files or ProgramData, or inside one of them, and is not watched.", roots stayed 14, a deceptive text file there was left alone for 20 s, and the ordinary watch folder still took one after 1 s
+=== DONE extra part A, failed=0 ===

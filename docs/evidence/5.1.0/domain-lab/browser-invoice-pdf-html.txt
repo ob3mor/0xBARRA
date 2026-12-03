@@ -1,0 +1,14 @@
+0xBARRA 5.1.0 on a two-computer domain lab, 2026-12-03. This is NOT the VirtualBox acceptance of tests/acceptance: it covers what those guests, which have no network, cannot show.
+Lab: two virtual machines in Azure, in a private network with no public address, domain barra.lab. BARRA-DC: Windows Server 2022 Datacenter Azure Edition 20348, domain controller. BARRA-M1: Windows Server 2025 Datacenter Azure Edition 26100, member server. Defender active on both.
+Each script ran in the guest as SYSTEM through the Azure run command, not as an interactive administrator. Remoting between the two computers used the credential of a domain administrator.
+Executable SHA-256: 9D34C2B675C9209C30C2DA25CDA4204361C38C18CB02DD391348E04C0EE05404 (the file in the v5.1.0 release), fetched from the lab's own private storage and checked in the guest before it was installed. It was not downloaded from GitHub.
+Every sample is inert: plain text with a deceptive name, a header with no code in it, or a copy of ping.exe or cmd.exe from Windows that only pings its own computer.
+Script: tests/lab/guest-browser.ps1 on BARRA-M1, Microsoft Edge
+Read the two FAIL lines with care. The file WAS held: the first FAIL says so and fails only because the receipt has no zone, where the script expected the zone 3 that Edge writes. The second FAIL, "nothing was held", is the script's own follow-on from the first and is not a second observation. The journal read afterwards is in browser-journal-readback.txt.
+
+=== 0xBARRA Azure lab, a real browser download, 2026-12-03 20:51:50Z ===
+INFO | computer | BARRA-M1 os=Microsoft Windows Server 2025 Datacenter Azure Edition build=26100 0xBARRA=5.1.0 browser=Microsoft Edge 158.0.4370.45
+PASS | the shield is in strict enforce and the user is signed in at the console | strict/enforce; BARRALAB\barralab in session 1
+FAIL | Edge downloads the deceptive file into Downloads, and the shield takes it with the browser's Mark of the Web | held, but the receipt's zone is [], not 3 [line 56]
+FAIL | the journal has the quarantine entry for the download | nothing was held [line 62]
+=== DONE browser download, failed=2 ===
