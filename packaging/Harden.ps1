@@ -178,20 +178,30 @@ function Get-PolicyFingerprint([string]$Xml) {
 }
 
 # AppLocker compiles local policy through a scheduled task. Run it now instead of waiting for it.
+# Windows starts that task by itself as well, and the task queues: started while a run is in progress, the new
+# run waits behind it. One run has taken from one second to more than three minutes on the same computer.
+# So a run that is in progress is waited for first, and then one run is started and waited for.
 function Invoke-PolicyConversion {
     & (Join-Path ([Environment]::SystemDirectory) 'gpupdate.exe') /target:computer /force /wait:60 | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Group Policy refresh failed.' }
+    if ($LASTEXITCODE -ne 0) { throw "Group Policy refresh failed with code $LASTEXITCODE." }
     $task = Get-ScheduledTask -TaskPath '\Microsoft\Windows\AppID\' -ErrorAction SilentlyContinue |
         Where-Object { $_.TaskName -match 'PolicyConverter' -and $_.State -ne 'Disabled' } | Select-Object -First 1
     if ($null -eq $task) { return }
+    $limit = 600
+    $wait = {
+        param([string]$Which)
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        while ((Get-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath).State -eq 'Running') {
+            if ($clock.Elapsed.TotalSeconds -ge $limit) {
+                throw "Windows was still compiling the AppLocker policy after $limit seconds ($Which). Wait a few minutes and run this again."
+            }
+            Start-Sleep -Seconds 1
+        }
+    }
+    & $wait 'a run that was already in progress'
     Start-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath
-    # Usually a few seconds. On a slow single-CPU machine it has taken more than 30.
-    $deadline = (Get-Date).AddSeconds(180)
-    do {
-        Start-Sleep -Seconds 1
-        $state = (Get-ScheduledTask -TaskName $task.TaskName -TaskPath $task.TaskPath).State
-    } while ($state -eq 'Running' -and (Get-Date) -lt $deadline)
-    if ($state -eq 'Running') { throw 'The AppLocker policy converter did not finish.' }
+    Start-Sleep -Seconds 1
+    & $wait 'the run this script started'
 }
 
 function Set-LocalAppLocker([string]$Xml, [string]$Scratch) {
@@ -245,7 +255,8 @@ function Restore-Hardening($Receipt, [string]$State) {
             }
             if (-not $Receipt.appLocker.serviceWasRunning) { Stop-Service AppIDSvc -ErrorAction SilentlyContinue }
         } catch {
-            $failures += 'AppLocker local policy'
+            # With the reason: "AppLocker local policy" alone left nothing to act on.
+            $failures += "AppLocker local policy ($(([string]$_.Exception.Message).TrimEnd('.')))"
         }
     }
     if ($failures.Count) { throw "Rollback is incomplete: $($failures -join '; '). The snapshot is kept. Fix the cause and run Restore again." }

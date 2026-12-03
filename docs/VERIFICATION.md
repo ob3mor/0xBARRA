@@ -4,7 +4,7 @@ This page separates what was run from what was not. A unit test or a development
 
 ## Version 5.1.0 · 2026-12-03
 
-Version 5.1.0 is 5.0.0 with the defects below fixed. A review of 5.0.0 found them. Everything from "Version 5.0.0" down this page describes that release as it was tested, and the 5.0.0 download does not have these fixes.
+Version 5.1.0 is 5.0.0 with the defects below fixed. A review of 5.0.0 found them, except the last two. Everything from "Version 5.0.0" down this page describes that release as it was tested, and the 5.0.0 download does not have these fixes.
 
 The copy of this page that is packed into the executable was written before that executable was built, so it cannot hold the file's own hash or the result of installing it. Those are in the repository's copy of this page, under "The release executable", and in the release notes.
 
@@ -21,8 +21,9 @@ The copy of this page that is packed into the executable was written before that
 | A file left in place was counted again on every look | `Flagged` rose on each write and each sweep | Counted, journaled and listed once | Unit tests only |
 | Smaller ones | A sweep skipped files with the System attribute, which any user can set. The Mark of the Web was truncated before the location check. `terminated` was not journaled when the capture after it failed. The Protection page did not offer to save a change of only the running-programs choice. `Barra.Core.dll` and `Barra.Service.exe` carried version 1.0.0. `Set-Notifications.ps1` help said no file is named. `AppLocker-Preview.ps1`, a laboratory helper, was shipped in the bundle | Fixed | Unit tests where one applies |
 | The allowlist cache compared only the file's write time | Two writes inside one tick of the clock left the service with the older list. Found when a test failed once in this work, not by the review | The file's length is compared as well | Six runs of the test suite since, none failed |
+| `Harden.ps1` gave Windows three minutes to compile AppLocker rules, and did not say why a rollback was incomplete | Found by the acceptance of a first 5.1.0 build, which was not released, not by the review. On the Windows 10 guest `Restore` ended with "Rollback is incomplete: AppLocker local policy" in two runs out of two that evening, once after Audit and once after Enforce. In the guest kept from the first of them the registry values, the ASR rules and the AppLocker rules had been put back, and only the receipt still said applied, so `Remove.ps1` refused. The script hid which step had failed. A diagnostic run with a copy of the script that timed its own steps then measured Windows' converter task at 1 to 79 seconds for one run in a quiet guest, and the task queues behind a run that is already in progress, so the three-minute limit is the likely step. That is an inference: the failing runs did not record it | The script waits for a run in progress and then for its own, ten minutes each, and the message carries the reason | The runs of the release file, in the repository's copy of this page |
 
-AppLocker's scope was a finding too, and it is a limit, not a defect: the rules cover programs, installers and scripts, not libraries, and Windows' own programs stay allowed. It is now stated in the README and the threat model. Nothing was changed in `Harden.ps1`.
+AppLocker's scope was a finding too, and it is a limit, not a defect: the rules cover programs, installers and scripts, not libraries, and Windows' own programs stay allowed. It is now stated in the README and the threat model. Nothing was changed in `Harden.ps1` for it.
 
 ### Before the release build
 
