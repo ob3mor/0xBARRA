@@ -4,7 +4,7 @@ This page separates what was run from what was not. A unit test or a development
 
 ## After 5.0.0 · 2026-12-03 · not released
 
-A review of 5.0.0 found the defects below. They are fixed in the source on the branch `feature/review-fixes`. No version number was changed and nothing was released: the 5.0.0 download does not have these fixes, and everything from "Version 5.0.0" down this page describes that release as it was tested.
+A review of 5.0.0 found the defects below. They are fixed in the source, in the pull request from the branch `feature/review-fixes`. No version number was changed and nothing was released: the 5.0.0 download does not have these fixes, and everything from "Version 5.0.0" down this page describes that release as it was tested.
 
 | Defect in 5.0.0 | What it did | Now | Evidence |
 | --- | --- | --- | --- |
@@ -44,6 +44,19 @@ The executable was built before this page and the files in `docs/evidence/after-
 | `packaging/Verify-Console.ps1` | PASS. It now also drops an empty 256 MB file named `archive.pdf.exe` into the watched temporary folder and checks that the service renames it, journals `renamed` and the dashboard shows it |
 | `packaging/Publish-Executable.ps1` then `Verify-Executable.ps1` | PASS. SHA-256 `11C960E5F59A63EA97D90C86A696246346A8BE2A3D99A9A669CDE785D89DE5B0`, 448 bundle checksums, one fewer than 5.0.0 because `AppLocker-Preview.ps1` is no longer shipped. Unsigned |
 | `Set-Settings.ps1` logic | The script, with `Common.ps1` replaced by stand-ins that point it at a temporary folder and skip the administrator check, under Windows PowerShell 5.1: 27 calls, three of them from a command line with `-File`. Naming one setting kept all the others, `-Profile basic` alone turned an enforcing shield down to audit and said so, a call that names nothing was refused, and so were a short name, a trailing dot, a Windows folder, a missing folder, and an unreadable settings file without both `-Profile` and `-ShieldMode`. This exercises the script's logic, not an installation |
+
+**After those runs, the same day.** Three things changed, none of them in the service, the tray agent, the installer or `Harden.ps1`, so the VM runs above were not repeated.
+
+- `README.md` was brought up to date. It is not packed into the bundle.
+- `packaging/Verify-Console.ps1`, which is not packed into the bundle either, had one check that could only pass in a terminal without administrator rights: that the dashboard refuses the settings there. The build runner on GitHub is elevated, and the workflow had failed at that line on `main` since 29 November ("A terminal without administrator rights was offered the settings"). The check now runs only when the terminal is not elevated, and the PASS line says which happened. On an elevated terminal the refusal is therefore NOT RUN.
+- The repository had been made public. An anonymous request for the headers of `releases/latest/download/setup.ps1` was answered with 200. That shows the release file can be reached and nothing more: `irm ... | iex` from GitHub, and `setup.ps1` downloading the executable from the real release, are still NOT RUN.
+
+| Command or check | Result |
+| --- | --- |
+| `dotnet restore 0xBARRA.sln --locked-mode`, `dotnet build 0xBARRA.sln --no-restore`, `dotnet test 0xBARRA.sln --no-build` | PASS, zero warnings, 280 cases, none skipped |
+| `packaging/Verify-Console.ps1`, non-elevated | PASS, with "settings refused to a terminal without administrator rights" in its line |
+| `packaging/Publish-Executable.ps1` into a temporary folder, then `Verify-Executable.ps1` on that file | PASS, 448 bundle checksums. The file in `artifacts` that was installed in the VMs was not overwritten. The new file's hash differs because this page is packed into it. It is not a tested build and its hash is not recorded |
+| The workflow `.github/workflows/barra.yml` on GitHub, run 47122907966, on the pull request at commit `25a8e88`, runner `windows-2025`, elevated | PASS, the first passing run of this workflow in the repository. Restore, build with warnings as errors, 280 tests, the script parse, and `Verify-Console.ps1`, whose line read "settings-refusal check skipped: this terminal is elevated", "a running program stopped and quarantined" and "a large deceptive file renamed where it is". It is a development-console run on a build machine, not evidence of the installed service. The run was made before this page and the README were committed, and neither is built or tested by the workflow |
 
 **Do the newly inspected types raise false alarms?** `0xBARRA scan`, which only reads, was run over `C:\Program Files`, `C:\Program Files (x86)`, `C:\Windows\System32`, the NuGet package cache and the VS Code extensions folder, once with the build from before this work and once with the new one. A scan stops at 20,000 files per folder, and the workstation's software has changed since 26 November, so these counts stand beside that day's measurement in section 4 and do not replace it.
 

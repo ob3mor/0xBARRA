@@ -55,7 +55,7 @@ Without a network, download `0xBARRA.exe` from the [releases page](https://githu
 
 Intune, Configuration Manager and other tools that install as SYSTEM are covered in [Deploy to many computers](docs/OPERATIONS.md#deploy-to-many-computers).
 
-The one-line command needs the repository to be public. While it is private, GitHub answers 404 and `setup.ps1` says so.
+The one-line command works only while this repository is public. On a private repository GitHub answers 404 and `setup.ps1` says so.
 
 </details>
 
@@ -158,7 +158,23 @@ Version 5.0.0 was installed on three isolated virtual machines, Windows 11 Pro, 
 
 The same testing found defects that unit tests could not reach, and they are fixed. The full record, including what has **not** been tested, is in [VERIFICATION.md](docs/VERIFICATION.md), with the raw output in [docs/evidence](docs/evidence).
 
-The source has moved on since that release. This page and the guides describe the source. What changed after 5.0.0, and how far each change has been tested, is the first section of [VERIFICATION.md](docs/VERIFICATION.md). The 5.0.0 download does not have those changes.
+### Since 5.0.0
+
+The source has moved on since that release, and this page and the guides describe the source. **The 5.0.0 download does not have these changes**, and no new version has been released.
+
+A review of 5.0.0 found defects, and they are fixed in the source:
+
+- `Set-Settings.ps1` changes only the settings you name. In 5.0.0, leaving one out put it back to its default, so a shield that was enforcing could go back to audit without a word.
+- A deceptive file too large to quarantine is renamed where it is, not just recorded.
+- A flagged file that does not fit in quarantine is journaled, shown to its owner and taken when there is room. One user can no longer fill quarantine for everyone.
+- More types that start on a double-click are inspected, such as `.msc`, `.diagcab` and `.settingcontent-ms`, and so are the Desktop and Documents of a work or school OneDrive.
+- A program hidden in a document or picture name is recognised when its header lies beyond the first 4 KB.
+- Under a flood of files the oldest is inspected first and the folders take turns.
+- A watch folder that really is a Windows or Program Files folder is not watched, however it is spelled.
+
+An executable built from that source on 3 December 2026 was installed on the same three virtual machines and went through the same acceptance, which has two more checks than it had for 5.0.0. Windows 11 passed 91 and Windows Server 2022 passed 90, with none failed. Windows 10 passed 89 and failed one on its first run: a check in the test script read the shield's mode a moment too early. That check was corrected and the whole run repeated: 90 passed, none failed.
+
+Not every fix has been seen on an installed service. The first two in the list were, and so was the script refusing a system folder as a watch folder. The others rest on unit tests so far. Which is which, and what is still not run, is the first section of [VERIFICATION.md](docs/VERIFICATION.md).
 
 ## Everyday commands
 
@@ -227,7 +243,7 @@ None of these installs anything or changes Windows policy.
 | `src/Barra.Cli` | `0xBARRA.exe`: scan, quarantine, status, dashboard |
 | `src/Barra.Notify` | `0xBARRA-notify.exe`: the tray icon and notifications for each signed-in user |
 | `packaging` | Setup, install, settings, hardening, firewall, fleet, publish and verification scripts |
-| `tests/Barra.Tests` | 240 unit tests, including real file operations, a real junction and a real running program |
+| `tests/Barra.Tests` | 280 unit tests, including real file operations, a real junction and a real running program |
 | `tests/acceptance` | The installed-product acceptance: the script that runs inside a disposable VM and the host script that drives it |
 | `examples` | Settings profiles, a feed sample and its schema |
 | `docs` | The guides above, the logo, the screenshots and the raw test evidence |
