@@ -123,8 +123,16 @@ try {
     Wait-Until { (& $cli --dev status --json | Out-String | ConvertFrom-Json).profile -eq 'balanced' } 'The service did not pick up settings saved from the dashboard.'
     $frame = & $cli --dev tui --snapshot --view protection --state $scratch --keys 'right enter y' | Out-String
     Wait-Until { (& $cli --dev status --json | Out-String | ConvertFrom-Json).profile -eq 'strict' } 'The service did not pick up the settings being put back.'
-    $frame = & $cli --dev tui --snapshot --view protection | Out-String
-    if ($frame -notmatch 'needs an administrator') { throw 'A terminal without administrator rights was offered the settings.' }
+    # Without --state the dashboard offers the settings to an elevated terminal only. A build runner is
+    # elevated, so there the refusal cannot be shown and the check is reported as skipped, not as passed.
+    $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    if ($elevated) {
+        $rights = 'settings-refusal check skipped: this terminal is elevated'
+    } else {
+        $frame = & $cli --dev tui --snapshot --view protection | Out-String
+        if ($frame -notmatch 'needs an administrator') { throw 'A terminal without administrator rights was offered the settings.' }
+        $rights = 'settings refused to a terminal without administrator rights'
+    }
     $frame = & $cli --dev tui --snapshot --view quarantine --state $scratch --keys 'enter n' | Out-String
     if ($frame -notmatch 'Nothing was changed' -or (Test-Path -LiteralPath $second)) { throw 'Answering no still changed quarantine.' }
     $frame = & $cli --dev tui --snapshot --view quarantine --state $scratch --keys 'enter y' | Out-String
@@ -172,7 +180,7 @@ try {
     $service.WaitForExit(5000) | Out-Null
     $once = Start-Process -FilePath $notify -ArgumentList '--dev','--once' -PassThru -Wait
     if ($once.ExitCode -ne 1) { throw 'The notification agent reported a snapshot from a stopped service.' }
-    Write-Output "PASS: IPC reconnect, malformed-frame survival, shield quarantine, restore with allowlist, journal, scan, dashboard frames, named detections, command palette, restore from the dashboard, $stopped, a large deceptive file renamed where it is, privacy report and notification agent poll."
+    Write-Output "PASS: IPC reconnect, malformed-frame survival, shield quarantine, restore with allowlist, journal, scan, dashboard frames, named detections, command palette, restore from the dashboard, $rights, $stopped, a large deceptive file renamed where it is, privacy report and notification agent poll."
 } finally {
     if (-not $service.HasExited) { Stop-Process -Id $service.Id }
     $service.WaitForExit(5000) | Out-Null
