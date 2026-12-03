@@ -158,6 +158,8 @@ Version 5.0.0 was installed on three isolated virtual machines, Windows 11 Pro, 
 
 The same testing found defects that unit tests could not reach, and they are fixed. The full record, including what has **not** been tested, is in [VERIFICATION.md](docs/VERIFICATION.md), with the raw output in [docs/evidence](docs/evidence).
 
+The source has moved on since that release. This page and the guides describe the source. What changed after 5.0.0, and how far each change has been tested, is the first section of [VERIFICATION.md](docs/VERIFICATION.md). The 5.0.0 download does not have those changes.
+
 ## Everyday commands
 
 | Command | What it does |
@@ -168,7 +170,7 @@ The same testing found defects that unit tests could not reach, and they are fix
 | `0xBARRA shield log` | What was flagged and why *(administrator)* |
 | `0xBARRA quarantine list` | Files being held *(administrator)* |
 | `0xBARRA quarantine restore --id ID` | Puts a file back and allowlists it *(administrator)* |
-| `admin\Set-Settings.ps1` | Chooses the profile, the shield mode, and whether running programs are ended |
+| `admin\Set-Settings.ps1` | Changes the profile, the shield mode, the extra watch folders, and whether running programs are ended. What you do not name stays as it is |
 | `admin\Set-Notifications.ps1` | Turns the tray icon and notifications on or off for the computer |
 | `admin\Fleet.ps1` | One table of every computer in a list, over Windows remoting: status, held files, journal and settings |
 | `admin\Harden.ps1` | Previews, applies or restores policy hardening |
@@ -181,8 +183,11 @@ The `admin` scripts are in `%ProgramFiles%\0xBARRA\admin`, need an elevated Powe
 
 - **There is a one-second window.** The shield hears about a file from Windows and waits for writing to finish. A program launched in the same instant it is written does run. This was measured, not guessed. A flagged program that is still running is ended about a second later, and enforced hardening stops it from starting at all.
 - **It reads files, it does not detonate them.** Malware that looks like an ordinary program is caught only if its hash is on your signed list.
-- **It will sometimes be wrong.** A legitimate tool that matches a pattern gets flagged, and if it is running it is closed without warning. Quarantine is reversible for that reason, and `Set-Settings.ps1 -LeaveRunning` stops the shield ending programs.
+- **It will sometimes be wrong.** A legitimate tool that matches a pattern gets flagged, and if it is running it is closed without warning. Quarantine is reversible for that reason, and `Set-Settings.ps1 -RunningPrograms Leave` stops the shield ending programs.
+- **Large files are not held.** A file over 256 MB is not copied into quarantine and is not compared with your signed list. If its name is deceptive it is renamed where it is, to `name.0xBARRA-blocked`, so a double-click no longer starts it. Any other large file is recorded and left.
+- **Quarantine has a size.** It holds 1000 files, and at most 250 from one user's folders. With no room left a flagged file stays where it is, status turns `degraded`, and the file is taken once an administrator has deleted held items.
 - **Enforced hardening is strict.** Software installed per user under AppData and not signed by Microsoft stops working for standard users. Run Audit first.
+- **Hardening is not a complete allowlist.** It has AppLocker rules for programs, installers and scripts, and none for libraries. Programs that ship with Windows, such as `rundll32`, `regsvr32` and `mshta`, stay allowed because Windows needs them, so code can still be loaded through one of them. Some of the ASR rules and the shield's script findings are aimed at that, and they do not close it.
 - **Administrators are trusted.** Someone who is already an administrator can stop the service and change policy.
 - **One computer at a time.** `Fleet.ps1` reads many computers over remoting when you run it, but nothing is stored centrally.
 - **Not yet tried:** a physical computer, a domain-joined computer, the fleet script between two computers, a real browser download, and days of everyday use.

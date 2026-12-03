@@ -153,7 +153,11 @@ The shield watches user profile folders by default. On a server the files that m
 & "$env:ProgramFiles\0xBARRA\admin\Set-Settings.ps1" -Profile balanced -ShieldMode audit -WatchFolder D:\Uploads, E:\Shares\Incoming -ConfirmChange
 ```
 
-`-WatchFolder` replaces the whole list each time, so repeat the folders you want to keep. Up to 16.
+`-WatchFolder` replaces the list of extra folders, so name every folder you want watched. Up to 16. `-NoWatchFolders` empties the list. Write each folder by its real, full name: a short name such as `PROGRA~1`, or a dot or space at the end of a name, is refused. The service also checks where each folder really is before it watches it, and a folder that turns out to be Windows, Program Files or ProgramData is left out and named in `issue`.
+
+`Set-Settings.ps1` changes only what you name. Every other setting stays as it is: a call with only `-ShieldMode enforce` keeps the profile, the watch folders and everything else. Up to 5.0.0 the script wrote every setting on each run, and a setting that was left out went back to its default.
+
+Each user's Desktop and Documents are also watched when OneDrive has moved them into its folder, for a personal account (`OneDrive`) and for a work or school one (`OneDrive - Name`). A folder that was moved anywhere else, for example to another drive, is not found by itself: add it as a watch folder.
 
 Things to decide before enforcing on a server:
 
@@ -266,9 +270,12 @@ Policy hardening is independent of the service: undo it with `Harden.ps1 -Action
 | Symptom | Meaning |
 | --- | --- |
 | Health `degraded` | Settings or feed failed verification, the firewall batch drifted, or a flagged file is in use. `status --json` has the reason in `issue` |
-| Issue says a flagged file is in use by a running program | The shield flagged a program that is running and could not end it: either `-LeaveRunning` is set, or Windows protects the process, or the file is loaded inside another program. It is taken as soon as it is released. `shield log` names it, with the action `in-use` |
-| A program closed by itself and its file is gone | The shield flagged it while it was running, ended it and quarantined the file. `shield log` shows `terminated` and `quarantine` for it. If it was legitimate, restore it: that allowlists it. To stop the shield ending programs, use `Set-Settings.ps1 -LeaveRunning` |
-| Shield `Skipped` keeps rising | Files stayed locked, the queue overflowed during heavy file activity, or quarantine is full |
+| Issue says a flagged file is in use by a running program | The shield flagged a program that is running and could not end it: either `-RunningPrograms Leave` is set, or Windows protects the process, or the file is loaded inside another program. It is taken as soon as it is released. `shield log` names it, with the action `in-use` |
+| A program closed by itself and its file is gone | The shield flagged it while it was running, ended it and quarantined the file. `shield log` shows `terminated` and `quarantine` for it. If it was legitimate, restore it: that allowlists it. To stop the shield ending programs, use `Set-Settings.ps1 -RunningPrograms Leave -ConfirmChange`, and `-RunningPrograms Stop` to turn it back on |
+| Issue says quarantine is full, or that one user's share of it is full | Quarantine holds 1000 files, and at most 250 from one user's folders. The flagged files that did not fit are still where they were, and `shield log` names each once with the action `quarantine-full`. Review the held files and delete what you do not need, on the Quarantine page or with `quarantine delete`. The waiting files are taken within a few seconds of room being made |
+| A file is now called `name.0xBARRA-blocked`, or `name.3f9c1a2b.0xBARRA-blocked` when the first name was taken | It was over 256 MB, which is too large to quarantine, and its name was deceptive, so the shield renamed it where it was. `shield log` shows `renamed`, and its owner was told. Nothing else about the file changed. If it is legitimate, rename it to an honest name, for example `setup.exe` and not `setup.pdf.exe`. A large flagged file with an honest name is only recorded, as `oversize` |
+| Issue says a watch folder is not watched | A folder in `settings.json` is really Windows, Program Files or ProgramData, or inside one of them, although it was written another way. Remove it with `Set-Settings.ps1 -WatchFolder` |
+| Shield `Skipped` keeps rising | Files stayed locked, or the queue overflowed during heavy file activity |
 | `Watched folders` is lower than expected | A folder does not exist, or it is a link and was refused |
 | `Harden.ps1` reports that the policy converter did not finish | Windows was still compiling the AppLocker policy after three minutes. The script has already rolled back. Run it again |
 | A restored file is taken again | Its hash is in the signed feed |

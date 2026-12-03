@@ -12,7 +12,9 @@
 
 A new installation starts in Basic with the shield in `audit`. Run in audit first, read `0xBARRA shield log`, then move to Balanced.
 
-**A flagged program that is already running.** Wherever the table says a file is quarantined, a program that is running from that file is ended first, with the processes it started, and the file is then taken. This is on by default and never applies in `audit` or in Basic, which move nothing. `Set-Settings.ps1 -LeaveRunning` turns it off: the shield then reports the program, waits, and takes the file when the program exits. A program is matched by the identity of its file, not by its name, so another program with the same name is not touched.
+**A flagged program that is already running.** Wherever the table says a file is quarantined, a program that is running from that file is ended first, with the processes it started, and the file is then taken. This is on by default and never applies in `audit` or in Basic, which move nothing. `Set-Settings.ps1 -RunningPrograms Leave` turns it off, and `-RunningPrograms Stop` turns it back on: the shield then reports the program, waits, and takes the file when the program exits. A program is matched by the identity of its file, not by its name, so another program with the same name is not touched.
+
+**When a file cannot be quarantined.** Two cases, both journaled and both shown to the file's owner. A file over 256 MB is not copied: one with a deceptive name (`double-extension`, `padded-extension`, `bidi-override`) is renamed where it is to `name.0xBARRA-blocked`, journaled as `renamed`, and any other is journaled as `oversize` and left. And when quarantine is full, at 1000 files or at 250 from one user's folders, the file stays, is journaled as `quarantine-full`, and is taken once room is made.
 
 | Capability | Basic | Balanced | Strict |
 | --- | --- | --- | --- |
@@ -28,7 +30,7 @@ Findings add up to a score capped at 100. A score of 70 or more is `block`, 40 o
 | Finding | Score | Evidence |
 | --- | --- | --- |
 | `feed-hash` | 100 | SHA-256 is an approved, unexpired indicator in the signed feed |
-| `masquerade` | 70 | Windows program content under a document, picture, media or archive extension |
+| `masquerade` | 70 | Windows program content under a document, picture, media or archive extension. Looked for in the first 256 KB of a file that starts the way a program does |
 | `bidi-override` | 70 | Name contains text-direction control characters |
 | `invalid-signature` | 70 | Embedded signature does not match the file, or the signer is explicitly distrusted |
 | `double-extension` | 60 (30 for a shortcut) | Name ends in a document extension followed by a runnable one |
@@ -48,7 +50,7 @@ A trusted signature removes `internet-unsigned` and `packed`. It does not remove
 
 Three rules are deliberately narrow, each because a scan of installed software showed the wider version flagging ordinary files:
 
-- `double-extension` applies only to types that start on a double-click. `Windows.Data.Pdf.dll` is a library name, not a disguise.
+- `double-extension` applies only to types that start on a double-click. `Windows.Data.Pdf.dll` is a library name, not a disguise. A web page counts as such a type for its name only: `invoice.pdf.html` is flagged, and the contents of web pages are not read.
 - `download-execute` in a `.js` file requires Windows Script Host objects such as `WScript.Shell` or `ADODB.Stream`. Browser and Node scripts use `XMLHttpRequest` and `.run(` all the time.
 - `bidi-override` covers the embedding, override and isolate controls. The plain left-to-right and right-to-left marks are normal in Arabic and Hebrew file names.
 
