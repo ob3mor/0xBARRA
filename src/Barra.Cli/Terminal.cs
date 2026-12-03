@@ -87,6 +87,8 @@ internal static class Terminal
         // Protection: what is chosen on screen and not saved yet.
         public int Profile = -1, Mode;
         public bool Stop = true;
+        /// <summary>The running-programs choice as it was saved, to tell a pending change from none.</summary>
+        public bool SavedStop = true;
         /// <summary>True while the Profile row sits on Basic and that alone switched enforce to audit.</summary>
         public bool EnforceSetAside;
 
@@ -505,6 +507,7 @@ internal static class Terminal
             {
                 var saved = SettingsStore.Read(session.State);
                 (profile, mode, session.Stop) = (saved.Profile, saved.ShieldMode, saved.StopsRunningPrograms);
+                session.SavedStop = session.Stop;
             }
             catch (Exception ex) when (LocalFiles.IsInputFault(ex))
             {
@@ -552,6 +555,7 @@ internal static class Terminal
         try
         {
             SettingsStore.Save(session.State, profile, mode, stop);
+            session.SavedStop = stop;
             session.Notice = ($"Saved. The service picks it up within a few seconds: {Title(profile)}, shield {mode}.", false);
             session.RefreshNow = true;
         }
@@ -937,9 +941,9 @@ internal static class Terminal
             ? "A flagged program that is running is ended, then its file is taken."
             : "A flagged program keeps running. Its file is taken when it exits.")}[/]";
         yield return "";
-        bool changed = model is not null && (model.Profile != profile || model.Shield.Mode != mode);
+        bool changed = model is not null && (model.Profile != profile || model.Shield.Mode != mode || session.Stop != session.SavedStop);
         yield return changed
-            ? $"  [{Caution}]┃[/]  Not saved yet. Now in force: {Escape(model!.Profile)}, shield {Escape(model.Shield.Mode)}. Press [bold]enter[/] to save."
+            ? $"  [{Caution}]┃[/]  Not saved yet. Now in force: {Escape(model!.Profile)}, shield {Escape(model.Shield.Mode)}, running programs {(session.SavedStop ? "stopped" : "left")}. Press [bold]enter[/] to save."
             : $"  [{Good}]┃[/]  [{Muted}]This is what is in force now. Change a row with ← → and press enter to save.[/]";
     }
 
