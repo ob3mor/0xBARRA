@@ -3,12 +3,13 @@
 Turns the per-user tray icon and quarantine notifications on or off for this computer.
 
 .DESCRIPTION
-On registers the notification agent to start when a user signs in. It runs with that user's rights, reads
-the same counters as the dashboard, and names no file. Off removes the registration and ends the agents
-that are running now. The file shield service is not affected either way.
+On registers the notification agent to start when a user signs in. It runs with that user's rights and
+reads the same status as the dashboard. A notification names a flagged file only to the user whose folder
+it was in, or when it was in a Public folder: nobody is told the name of another user's file. Off removes
+the registration and ends the agents that are running now. The file shield service is not affected either way.
 
-On a server that several users sign in to, every user would see the same counts. Leave it off there
-unless that is what you want.
+On a server that several users sign in to, every one of them gets the icon, and the counts are the same
+for all of them. The installer leaves it off on Windows Server. Turn it on there only if that is what you want.
 #>
 [CmdletBinding()]
 param(

@@ -28,8 +28,9 @@ public sealed record Reply(int SchemaVersion, Guid RequestId, Status? Status, st
 /// <summary>
 /// One flagged file as its owner may see it: the name, never the full path or the hash. Action is
 /// "quarantined", "stopped" (it was running: the program was ended and the file quarantined), "in use"
-/// (running and not yet taken) or "recorded". Folder is a label such as Downloads, and Reason is the
-/// strongest finding.
+/// (running and not yet taken), "renamed" (a deceptive name on a file too large to quarantine: it was
+/// renamed where it is) or "recorded". Folder is a label such as Downloads, and Reason is the strongest
+/// finding.
 /// </summary>
 public sealed record Detection(long Sequence, DateTimeOffset At, string Name, string Folder, string Level,
     string Action, string Reason);

@@ -216,6 +216,24 @@ public sealed class NotificationTests
     }
 
     [Fact]
+    public void ADeceptiveFileRenamedWhereItIsIsAnnouncedByName()
+    {
+        var gate = new NotificationGate();
+        Assert.Null(gate.Observe(Snapshot(), null, T0, []));
+        var renamed = new Detection(1, T0, "holiday-film.mp4.exe", "Downloads", "suspicious", "renamed", "Name ends in .mp4.exe");
+        var note = gate.Observe(Snapshot(flagged: 1), null, T0.AddSeconds(5), [renamed]);
+        Assert.Equal("holiday-film.mp4.exe was blocked", note?.Title);
+        Assert.Equal(AlertLevel.Critical, note?.Level);
+        Assert.Contains("renamed in Downloads", note!.Text);
+
+        var longName = renamed with { Sequence = 2, Name = new string('a', 60) + ".pdf.exe" };
+        var other = gate.Observe(Snapshot(flagged: 2), null, T0.AddSeconds(60), [longName]);
+        Assert.Equal("A deceptive file was blocked", other?.Title);
+        Assert.StartsWith(longName.Name, other!.Text);
+        Assert.True(other.Text.Length <= 255);
+    }
+
+    [Fact]
     public void RecordedOnlyDetectionsAndPausedNamesBehaveLikeCounts()
     {
         var gate = new NotificationGate();

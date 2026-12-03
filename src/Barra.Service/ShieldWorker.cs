@@ -34,8 +34,20 @@ internal sealed class ShieldWorker(RuntimeOptions options, PolicyState policy, S
     // Watched root to the SID of its user, DetectionLog.Everyone for a shared folder. Used only by the worker loop.
     private readonly Dictionary<string, string?> owners = new(StringComparer.OrdinalIgnoreCase);
 
+    // Watched root to the profile folder of its user, or the Public folder for a shared one: what one user's
+    // share of the quarantine is counted by. No entry for a folder an administrator added. Used only by the worker loop.
+    private readonly Dictionary<string, string> shares = new(StringComparer.OrdinalIgnoreCase);
+
     // Flagged files that could not be taken yet because a program is using them. Used only by the worker loop.
     private readonly HashSet<string> inUse = new(StringComparer.OrdinalIgnoreCase);
+
+    // Flagged files that could not be taken because the quarantine had no room. They are looked at again
+    // when the number of held items goes down. Used only by the worker loop.
+    private readonly Dictionary<string, Pending> noRoom = new(StringComparer.OrdinalIgnoreCase);
+    private int heldBefore;
+
+    // Watch folders from settings that turned out to be Windows, Program Files or ProgramData. Used only by the worker loop.
+    private int refused;
 
     // Written by watcher callbacks on thread-pool threads and drained by the worker loop. All under one lock.
     private readonly Lock signals = new();
@@ -114,8 +126,19 @@ internal sealed class ShieldWorker(RuntimeOptions options, PolicyState policy, S
                     if (now >= nextReport)
                     {
                         var held = SafeHeld(store);
+                        // Room was made: an administrator restored or deleted held items. Try the waiting files again.
+                        if (held < heldBefore && noRoom.Count > 0)
+                        {
+                            lock (pending)
+                                foreach (var (path, item) in noRoom)
+                                    pending.TryAdd(path, item with { Due = now, Latest = now });
+                            noRoom.Clear();
+                        }
+                        heldBefore = held;
                         counters.Report(mode, watches.Count, held,
                             held >= ShieldStore.MaxHeld ? "Quarantine is full. Nothing more can be taken until held items are reviewed."
+                            : noRoom.Count > 0 ? $"{noRoom.Count} flagged file(s) could not be quarantined: one user's share of the quarantine is full. Review the held items."
+                            : refused > 0 ? "A watch folder in settings is Windows, Program Files or ProgramData, or inside one of them, and is not watched."
                             : inUse.Count == 1 ? "A flagged file is in use by a running program. It will be quarantined when the program exits."
                             : inUse.Count > 1 ? $"{inUse.Count} flagged files are in use by running programs. They will be quarantined when the programs exit."
                             : store.AllowlistUnreadable ? "The shield allowlist is unreadable and is being ignored."
@@ -141,6 +164,7 @@ internal sealed class ShieldWorker(RuntimeOptions options, PolicyState policy, S
     private void Handle(FileShield shield, ShieldContext context, string path, Pending item)
     {
         bool wasInUse = inUse.Remove(path);
+        bool hadNoRoom = noRoom.Remove(path);
         try
         {
             // A file already known to be flagged and in use is asked about cheaply first. While the program
@@ -152,7 +176,7 @@ internal sealed class ShieldWorker(RuntimeOptions options, PolicyState policy, S
                 Later(path, item);
                 return;
             }
-            var result = shield.Process(path, item.Root, context);
+            var result = shield.Process(path, item.Root, context, shares.GetValueOrDefault(item.RootKey));
             if (item.Stamp is { } stamp)
             {
                 if (swept.Count >= 100_000)
@@ -183,11 +207,24 @@ internal sealed class ShieldWorker(RuntimeOptions options, PolicyState policy, S
                 counters.Inspected();
             if (result.Action == ShieldAction.None)
                 return;
-            if (wasInUse && result.Quarantine is not null)
-                counters.Taken(); // it was counted as flagged when it was first found in use
+            if (result.StoreFull && noRoom.Count < MaxPending)
+                noRoom[path] = item;
+            // A file that is left in place is inspected again on every write and on every sweep after a
+            // change of policy. It was flagged once: it is counted once, journaled once and listed once.
+            if (result.Quarantine is null && !result.Fresh)
+                return;
+            if ((wasInUse || hadNoRoom) && result.Quarantine is not null)
+                counters.Taken(); // it was counted as flagged when it was first found in use, or found with no room for it
             else
                 counters.Flagged(result.Quarantine is not null);
-            Tell(item, result, result.Quarantine is null ? "recorded" : result.Stopped > 0 ? "stopped" : "quarantined");
+            Tell(item, result, result.RenamedTo is not null ? "renamed"
+                : result.Quarantine is null ? "recorded" : result.Stopped > 0 ? "stopped" : "quarantined");
+            if (result.RenamedTo is not null)
+                logger.LogWarning("A {Level} file (score {Score}) with a deceptive name is too large to quarantine. It was renamed where it is, so it no longer opens as a program. Run '0xBARRA shield log' as an administrator.",
+                    result.Verdict.Level, result.Verdict.Score);
+            else if (result.StoreFull)
+                logger.LogWarning("A {Level} file (score {Score}) could not be quarantined because the quarantine has no room. Run '0xBARRA quarantine list' as an administrator and review the held items.",
+                    result.Verdict.Level, result.Verdict.Score);
             // The event log is readable by every local user, so it carries no path. Details are in the journal.
             if (result.Quarantine is not null && result.Stopped > 0)
                 logger.LogWarning("Ended {Count} running process(es) of a {Level} file (score {Score}) and quarantined the file. Run '0xBARRA quarantine list' as an administrator.",
@@ -238,7 +275,8 @@ internal sealed class ShieldWorker(RuntimeOptions options, PolicyState policy, S
     {
         lock (pending)
         {
-            var due = pending.Where(entry => entry.Value.Due <= now).Take(PerTick).ToList();
+            var due = WorkOrder.Next(pending.Where(entry => entry.Value.Due <= now), entry => entry.Value.RootKey,
+                entry => entry.Value.Due, PerTick);
             foreach (var entry in due)
                 pending.Remove(entry.Key);
             return due;
@@ -286,15 +324,24 @@ internal sealed class ShieldWorker(RuntimeOptions options, PolicyState policy, S
         // Folders an administrator added in settings, for example an upload folder on a server. In the
         // development console they are ignored: it watches its own temporary folder and nothing else.
         var installed = options.ConsoleMode ? [] : InstalledRoots();
+        // A watch folder from settings is compared by its real location, not by how it was written: a short
+        // name, a trailing dot or a link can spell Windows or Program Files in a way the text does not show.
+        string[] added = options.ConsoleMode ? [] : [.. extra.Where(Directory.Exists).Select(Path.TrimEndingDirectorySeparator)];
+        string[] safe = [.. added.Where(folder => NativeFiles.ResolveDirectory(folder) is not { } location || !Settings.InsideSystemFolder(location))];
+        refused = added.Length - safe.Length;
         string[] wanted = options.ConsoleMode
             ? [Directory.CreateDirectory(Path.Combine(state, "watch")).FullName]
-            : [.. installed.Select(root => root.Root).Concat(extra.Where(Directory.Exists).Select(Path.TrimEndingDirectorySeparator))
-                .Distinct(StringComparer.OrdinalIgnoreCase)];
+            : [.. installed.Select(root => root.Root).Concat(safe).Distinct(StringComparer.OrdinalIgnoreCase)];
         // Whose folder each root is: that decides who may be told the name of a file taken from it. A folder
         // an administrator added, such as a server upload folder, has no owner and stays with administrators.
         owners.Clear();
-        foreach (var (root, owner) in installed)
+        shares.Clear();
+        foreach (var (root, owner, share) in installed)
+        {
             owners.TryAdd(root, owner);
+            if (share is not null)
+                shares.TryAdd(root, share);
+        }
 
         // A watcher keeps following the directory it opened. If that folder was deleted and recreated, or renamed
         // away and replaced, the path now names a different directory that nothing is watching.
@@ -400,7 +447,8 @@ internal sealed class ShieldWorker(RuntimeOptions options, PolicyState policy, S
             RecurseSubdirectories = true,
             MaxRecursionDepth = 8,
             IgnoreInaccessible = true,
-            AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.System
+            // Not the System attribute: any user can set it on a file of their own, and a sweep must not skip those.
+            AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Offline
         };
         try
         {
@@ -422,6 +470,7 @@ internal sealed class ShieldWorker(RuntimeOptions options, PolicyState policy, S
             watch.Watcher.Dispose();
         watches.Clear();
         inUse.Clear();
+        noRoom.Clear();
         lock (pending)
             pending.Clear();
     }
@@ -440,13 +489,13 @@ internal sealed class ShieldWorker(RuntimeOptions options, PolicyState policy, S
 
     /// <summary>
     /// Every local profile's landing folders with the SID of the profile's user, plus the shared ones, which
-    /// every user can read and so belong to everyone.
+    /// every user can read and so belong to everyone. Share is the folder one user's part of the quarantine
+    /// is counted by: the profile, or the Public folder. The all-users Startup folder has none, because only
+    /// administrators can write to it.
     /// </summary>
-    private static (string Root, string? Owner)[] InstalledRoots()
+    private static (string Root, string? Owner, string? Share)[] InstalledRoots()
     {
-        string[] perUser = ["Downloads", "Desktop", "Documents", @"OneDrive\Desktop", @"OneDrive\Documents",
-            @"AppData\Local\Temp", @"AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup"];
-        var roots = new List<(string Root, string? Owner)>();
+        var roots = new List<(string Root, string? Owner, string? Share)>();
         try
         {
             using var profiles = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList");
@@ -456,7 +505,10 @@ internal sealed class ShieldWorker(RuntimeOptions options, PolicyState policy, S
                     continue;
                 using var profile = profiles!.OpenSubKey(sid);
                 if (profile?.GetValue("ProfileImagePath") is string home && Path.IsPathFullyQualified(home))
-                    roots.AddRange(perUser.Select(folder => (Path.Combine(home, folder), (string?)sid)));
+                {
+                    var share = NativeFiles.ResolveDirectory(home);
+                    roots.AddRange(ProfileFolders.Of(home).Select(folder => (folder, (string?)sid, share)));
+                }
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
@@ -466,9 +518,12 @@ internal sealed class ShieldWorker(RuntimeOptions options, PolicyState policy, S
 
         var shared = Environment.GetEnvironmentVariable("PUBLIC");
         if (shared is not null && Path.IsPathFullyQualified(shared))
+        {
+            var share = NativeFiles.ResolveDirectory(shared);
             roots.AddRange(new[] { "Desktop", "Downloads", "Documents" }
-                .Select(folder => (Path.Combine(shared, folder), (string?)DetectionLog.Everyone)));
-        roots.Add((Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), DetectionLog.Everyone));
+                .Select(folder => (Path.Combine(shared, folder), (string?)DetectionLog.Everyone, share)));
+        }
+        roots.Add((Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), DetectionLog.Everyone, null));
         return [.. roots.Where(root => Directory.Exists(root.Root)).DistinctBy(root => root.Root, StringComparer.OrdinalIgnoreCase)];
     }
 }

@@ -396,6 +396,198 @@ public sealed class ShieldStoreTests : IDisposable
         Assert.NotEqual(SignatureState.Trusted, Authenticode.Verify(path, unsigned));
     }
 
+    [Fact]
+    public void FullQuarantineIsJournaledOnceAndTheFileIsTakenWhenThereIsRoom()
+    {
+        var held = Path.Combine(sandbox, "state", "shield", "quarantine");
+        for (int i = 0; i < ShieldStore.MaxHeld; i++)
+            File.WriteAllBytes(Path.Combine(held, $"{Guid.NewGuid():D}.bin"), []);
+        var path = Drop("invoice.pdf.exe", Text);
+        var strict = new ShieldContext("enforce", "strict", None);
+
+        var refused = shield.Process(path, root, strict)!;
+        Assert.Equal((ShieldAction.Quarantine, true, true), (refused.Action, refused.StoreFull, refused.Fresh));
+        Assert.Null(refused.Quarantine);
+        Assert.True(File.Exists(path));
+        Assert.Equal("quarantine-full", Assert.Single(store.Journal(10)).Action);
+
+        // The file is looked at again on every write. The journal and the counters must hear about it once.
+        var again = shield.Process(path, root, strict)!;
+        Assert.Equal((true, false), (again.StoreFull, again.Fresh));
+        Assert.Single(store.Journal(10));
+
+        foreach (var blob in Directory.GetFiles(held, "*.bin"))
+            File.Delete(blob);
+        Assert.NotNull(shield.Process(path, root, strict)!.Quarantine);
+        Assert.False(File.Exists(path));
+        Assert.Equal(["quarantine-full", "quarantine"], store.Journal(10).Select(entry => entry.Action));
+    }
+
+    [Fact]
+    public void OneUsersFoldersCannotFillTheWholeQuarantine()
+    {
+        var strict = new ShieldContext("enforce", "strict", None);
+        for (int i = 0; i < ShieldStore.MaxHeldPerUser; i++)
+            Assert.NotNull(shield.Process(Drop($"invoice{i}.pdf.exe", Text), root, strict, share: root)!.Quarantine);
+
+        var over = Drop("one-more.pdf.exe", Text);
+        var refused = shield.Process(over, root, strict, share: root)!;
+        Assert.True(refused.StoreFull);
+        Assert.True(File.Exists(over));
+        Assert.Equal(ShieldStore.MaxHeldPerUser, store.HeldCount);
+
+        // Another user's folder, and a folder an administrator added, which has no share, still have room.
+        var other = Directory.CreateDirectory(Path.Combine(sandbox, "other")).FullName;
+        var theirs = Path.Combine(other, "invoice.pdf.exe");
+        File.WriteAllBytes(theirs, Text);
+        Assert.NotNull(shield.Process(theirs, other, strict, share: other)!.Quarantine);
+        Assert.NotNull(shield.Process(over, root, strict)!.Quarantine);
+
+        // Room made from the command line, by another ShieldStore, is seen: the count of held files changed.
+        var review = new ShieldStore(Path.Combine(sandbox, "state"));
+        review.Delete(review.List().First(receipt => receipt.State == "held" && receipt.OriginalPath.StartsWith(root, StringComparison.OrdinalIgnoreCase)).Id);
+        review.Delete(review.List().First(receipt => receipt.State == "held" && receipt.OriginalPath.StartsWith(root, StringComparison.OrdinalIgnoreCase)).Id);
+        Assert.NotNull(shield.Process(Drop("after-review.pdf.exe", Text), root, strict, share: root)!.Quarantine);
+    }
+
+    [Fact]
+    public void DeceptiveFileTooLargeToHoldIsRenamedWhereItIsAndAnHonestOneIsOnlyRecorded()
+    {
+        var strict = new ShieldContext("enforce", "strict", None);
+        var lure = Large("invoice.pdf.exe");
+        var result = shield.Process(lure, root, strict)!;
+
+        var renamed = lure + FileShield.BlockedSuffix;
+        Assert.Equal((ShieldAction.Record, Path.GetFileName(renamed)), (result.Action, result.RenamedTo));
+        Assert.False(File.Exists(lure));
+        Assert.Equal(ShieldStore.MaxItemBytes + 1, new FileInfo(renamed).Length);
+        Assert.Equal("renamed", Assert.Single(store.Journal(10)).Action);
+        Assert.Empty(store.List());
+        Assert.False(FileInspector.Interesting(Path.GetFileName(renamed)), "The new name must not be inspected again.");
+        File.Delete(renamed);
+
+        // A large file whose name is honest is flagged for another reason. Renaming would not answer that
+        // reason, and an administrator could not allow the file again, so it is recorded and left.
+        var download = Large("setup.exe");
+        NativeFiles.WriteZone(download, 3);
+        var recorded = shield.Process(download, root, strict)!;
+        Assert.Equal((ShieldAction.Record, null), (recorded.Action, recorded.RenamedTo));
+        Assert.True(File.Exists(download));
+        Assert.Equal("oversize", store.Journal(10)[^1].Action);
+
+        // In audit nothing is renamed.
+        var audited = Large("report.pdf.exe");
+        Assert.Null(shield.Process(audited, root, new("audit", "strict", None))!.RenamedTo);
+        Assert.True(File.Exists(audited));
+    }
+
+    [Fact]
+    public void ADeceptiveLargeFileIsStillRenamedWhenItsNewNameIsTaken()
+    {
+        // An archive can carry both files, and the folder's owner can make the second one beforehand.
+        var taken = Drop("invoice.pdf.exe" + FileShield.BlockedSuffix, Text);
+        var lure = Large("invoice.pdf.exe");
+
+        var result = shield.Process(lure, root, new("enforce", "strict", None))!;
+
+        Assert.NotNull(result.RenamedTo);
+        Assert.NotEqual(Path.GetFileName(taken), result.RenamedTo);
+        Assert.StartsWith("invoice.pdf.exe.", result.RenamedTo);
+        Assert.EndsWith(FileShield.BlockedSuffix, result.RenamedTo);
+        Assert.False(File.Exists(lure));
+        Assert.Equal(ShieldStore.MaxItemBytes + 1, new FileInfo(Path.Combine(watch, result.RenamedTo!)).Length);
+        Assert.Equal(Text, File.ReadAllBytes(taken));
+        Assert.False(FileInspector.Interesting(result.RenamedTo!), "The new name must not be inspected again.");
+    }
+
+    [Fact]
+    public void RenameInPlaceCannotLeaveTheFolderOrReplaceAFile()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(watch, "sub")).FullName;
+        var outside = Directory.CreateDirectory(Path.Combine(sandbox, "outside")).FullName;
+        var path = Path.Combine(folder, "invoice.pdf.exe");
+        File.WriteAllBytes(path, Text);
+        File.WriteAllBytes(Path.Combine(folder, "taken.txt"), Text);
+        var moved = Path.Combine(watch, "moved");
+        bool linked = false;
+
+        using (var handle = NativeFiles.Open(path, capture: true))
+        {
+            Assert.Throws<ArgumentException>(() => NativeFiles.RenameInPlace(handle, @"..\escaped.txt"));
+            Assert.Throws<ArgumentException>(() => NativeFiles.RenameInPlace(handle, Path.Combine(outside, "escaped.txt")));
+            Assert.Throws<IOException>(() => NativeFiles.RenameInPlace(handle, "taken.txt"));
+            Assert.Equal(Text, File.ReadAllBytes(Path.Combine(folder, "taken.txt")));
+
+            // Swap the folder for a link after the file was opened. Windows normally refuses to move a folder
+            // that has an open file in it, which is protection in itself. Where it allows the move, the rename
+            // must follow the file, not the path.
+            try
+            {
+                Directory.Move(folder, moved);
+                using var mklink = Process.Start(new ProcessStartInfo("cmd.exe", ["/c", "mklink", "/J", folder, outside])
+                    { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+                mklink.WaitForExit();
+                Assert.Equal(0, mklink.ExitCode);
+                linked = true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                moved = folder;
+            }
+            NativeFiles.RenameInPlace(handle, "invoice.pdf.exe" + FileShield.BlockedSuffix);
+        }
+
+        try
+        {
+            Assert.True(File.Exists(Path.Combine(moved, "invoice.pdf.exe" + FileShield.BlockedSuffix)));
+            Assert.False(File.Exists(Path.Combine(moved, "invoice.pdf.exe")));
+            Assert.Empty(Directory.GetFileSystemEntries(outside));
+        }
+        finally
+        {
+            if (linked)
+                Directory.Delete(folder);
+        }
+    }
+
+    [Fact]
+    public void ProgramHeaderBeyondTheFirstFourKilobytesIsStillFound()
+    {
+        var image = new byte[0x2000 + 0x200];
+        image[0] = (byte)'M';
+        image[1] = (byte)'Z';
+        BitConverter.TryWriteBytes(image.AsSpan(0x3C), 0x2000);
+        "PE\0\0"u8.CopyTo(image.AsSpan(0x2000));
+
+        var inspection = FileShield.Inspect(Drop("photo.jpg", image), root)!;
+        Assert.Contains(inspection.Verdict.Findings, f => f.Code == "masquerade");
+        Assert.Equal("block", inspection.Verdict.Level);
+
+        // Two letters at the start of a picture are not a program.
+        var notProgram = new byte[0x3000];
+        image.AsSpan(0, 2).CopyTo(notProgram);
+        Assert.Null(FileShield.Inspect(Drop("scan.png", notProgram), root));
+    }
+
+    [Fact]
+    public void MarkOfTheWebIsReplacedWhole()
+    {
+        var path = Drop("tool.exe", InspectorTests.Program());
+        File.WriteAllText(path + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=3\r\nReferrerUrl=https://example.invalid/a/long/address\r\n");
+        NativeFiles.WriteZone(path, 4);
+        Assert.Equal("[ZoneTransfer]\r\nZoneId=4\r\n", File.ReadAllText(path + ":Zone.Identifier"));
+    }
+
+    /// <summary>One byte more than the quarantine holds. The length is set without writing: the file is zeros after its text.</summary>
+    private string Large(string name)
+    {
+        var path = Path.Combine(watch, name);
+        using var stream = new FileStream(path, FileMode.CreateNew);
+        stream.Write(Text);
+        stream.SetLength(ShieldStore.MaxItemBytes + 1);
+        return path;
+    }
+
     private string Drop(string name, byte[] content)
     {
         var path = Path.Combine(watch, name);

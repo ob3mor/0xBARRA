@@ -138,17 +138,24 @@ $work = {
                 }
             }
             'Settings' {
-                # Set-Settings.ps1 writes the whole file. Everything this action does not set is carried over
-                # from the computer's own settings: its extra watch folders, process review and interval.
-                $now = Get-Content -LiteralPath (Join-Path $root 'state\settings.json') -Raw | ConvertFrom-Json
-                $arguments = @{ Profile = $Profile; ShieldMode = $ShieldMode; ConfirmChange = $true
-                    ScanIntervalSeconds = [int]$now.scanIntervalSeconds
-                    GuardMode = $(if ($Profile -eq 'basic') { 'disabled' } else { [string]$now.guardMode }) }
-                $folders = @($now.watchFolders | Where-Object { $_ })
-                if ($folders.Count -gt 0) { $arguments.WatchFolder = $folders }
-                $leave = if ($RunningPrograms -eq 'Keep') { $now.PSObject.Properties['stopRunning'] -and $now.stopRunning -eq $false } else { $RunningPrograms -eq 'Leave' }
-                if ($leave) { $arguments.LeaveRunning = $true }
-                $null = & (Join-Path $root 'admin\Set-Settings.ps1') @arguments
+                $script = Join-Path $root 'admin\Set-Settings.ps1'
+                $arguments = @{ Profile = $Profile; ShieldMode = $ShieldMode; ConfirmChange = $true }
+                if ((Get-Command $script).Parameters.ContainsKey('RunningPrograms')) {
+                    # This computer's Set-Settings.ps1 keeps every setting it is not given: its extra watch
+                    # folders, process review and interval.
+                    if ($RunningPrograms -ne 'Keep') { $arguments.RunningPrograms = $RunningPrograms }
+                } else {
+                    # Version 5.0.0 is installed there, and its Set-Settings.ps1 writes the whole file. So
+                    # everything this action does not set is carried over from the computer's own settings.
+                    $now = Get-Content -LiteralPath (Join-Path $root 'state\settings.json') -Raw | ConvertFrom-Json
+                    $arguments.ScanIntervalSeconds = [int]$now.scanIntervalSeconds
+                    $arguments.GuardMode = $(if ($Profile -eq 'basic') { 'disabled' } else { [string]$now.guardMode })
+                    $folders = @($now.watchFolders | Where-Object { $_ })
+                    if ($folders.Count -gt 0) { $arguments.WatchFolder = $folders }
+                    $leave = if ($RunningPrograms -eq 'Keep') { $now.PSObject.Properties['stopRunning'] -and $now.stopRunning -eq $false } else { $RunningPrograms -eq 'Leave' }
+                    if ($leave) { $arguments.LeaveRunning = $true }
+                }
+                $null = & $script @arguments
                 # Written is not the same as in force: wait until the service itself reports the new values.
                 $applied = $false
                 for ($i = 0; $i -lt 30 -and -not $applied; $i++) {

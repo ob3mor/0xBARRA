@@ -18,7 +18,7 @@ foreach ($entry in @(@('Barra.Service','service'), @('Barra.Cli','cli'), @('Barr
 }
 
 $admin = New-Item -ItemType Directory -Path (Join-Path $release 'admin')
-foreach ($file in 'Install.ps1','Remove.ps1','Set-Settings.ps1','Set-Notifications.ps1','Fleet.ps1','Stage-Feed.ps1','Harden.ps1','Firewall.ps1','AppLocker-Preview.ps1','Common.ps1','Safety.psm1') {
+foreach ($file in 'Install.ps1','Remove.ps1','Set-Settings.ps1','Set-Notifications.ps1','Fleet.ps1','Stage-Feed.ps1','Harden.ps1','Firewall.ps1','Common.ps1','Safety.psm1') {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $admin.FullName
 }
 Copy-Item -LiteralPath (Join-Path $repository 'examples\settings.json') -Destination $admin.FullName

@@ -50,6 +50,13 @@ public sealed class NotificationGate
                 waiting.Enqueue(new(AlertLevel.Critical, title.Length <= 63 ? title : "A flagged program is still running",
                     $"{(title.Length <= 63 ? "It" : running.Name)} was flagged and could not be stopped. It will be quarantined when it exits. Close it and tell an administrator."));
             }
+            // A deceptive file too large to quarantine was renamed where it is. Its owner will look for it.
+            foreach (var renamed in detections.Where(detection => detection.Action == "renamed"))
+            {
+                var title = $"{renamed.Name} was blocked";
+                waiting.Enqueue(new(AlertLevel.Critical, title.Length <= 63 ? title : "A deceptive file was blocked",
+                    $"{(title.Length <= 63 ? "It" : renamed.Name)} is too large to quarantine, so it was renamed in {renamed.Folder} and no longer opens as a program. Tell an administrator."));
+            }
         }
         foreach (var alert in feed.Observe(status, error, now))
         {

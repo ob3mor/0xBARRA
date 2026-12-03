@@ -4,7 +4,11 @@ using System.Text;
 
 namespace Barra.Core;
 
-public enum FileKind { None, Executable, Script, Shortcut, Installer, Container }
+/// <summary>
+/// Page is a web page. It is not a program and nothing in it is read: it is judged by its name alone,
+/// because invoice.pdf.html is a lure whatever it contains.
+/// </summary>
+public enum FileKind { None, Executable, Script, Shortcut, Installer, Container, Page }
 
 /// <summary>Embedded Authenticode result. Untrusted means signed, but not by a chain this computer trusts.</summary>
 public enum SignatureState { NotChecked, Unsigned, Untrusted, Trusted, Invalid }
@@ -47,12 +51,22 @@ public static class FileInspector
         [".js"] = FileKind.Script, [".jse"] = FileKind.Script, [".wsf"] = FileKind.Script,
         [".wsh"] = FileKind.Script, [".hta"] = FileKind.Script, [".sct"] = FileKind.Script,
         [".wsc"] = FileKind.Script, [".reg"] = FileKind.Script,
+        // Text files that Windows acts on when they are opened: a management console file and a settings
+        // shortcut both carry a command line.
+        [".msc"] = FileKind.Script, [".settingcontent-ms"] = FileKind.Script,
         [".lnk"] = FileKind.Shortcut, [".url"] = FileKind.Shortcut,
+        // Shell files that point somewhere else: a ClickOnce reference, an Explorer command file, a library
+        // and a saved search. Opening one makes Windows go to the target it names.
+        [".appref-ms"] = FileKind.Shortcut, [".scf"] = FileKind.Shortcut, [".library-ms"] = FileKind.Shortcut,
+        [".search-ms"] = FileKind.Shortcut, [".searchconnector-ms"] = FileKind.Shortcut,
         [".msi"] = FileKind.Installer, [".msp"] = FileKind.Installer, [".mst"] = FileKind.Installer,
         [".msix"] = FileKind.Installer, [".appx"] = FileKind.Installer, [".msixbundle"] = FileKind.Installer,
         [".appxbundle"] = FileKind.Installer, [".appinstaller"] = FileKind.Installer,
+        // A ClickOnce deployment and a troubleshooting pack both install and run code on a double-click.
+        [".application"] = FileKind.Installer, [".diagcab"] = FileKind.Installer,
         [".iso"] = FileKind.Container, [".img"] = FileKind.Container, [".vhd"] = FileKind.Container,
-        [".vhdx"] = FileKind.Container
+        [".vhdx"] = FileKind.Container,
+        [".html"] = FileKind.Page, [".htm"] = FileKind.Page
     }.ToFrozenDictionary(StringComparer.Ordinal);
 
     // Extensions a lure pretends to be. A positive list keeps legitimate oddly named binaries (.pyd, .node,
@@ -68,8 +82,14 @@ public static class FileInspector
     private static readonly FrozenSet<string> Launchable = new[]
     {
         ".exe", ".scr", ".com", ".pif", ".cpl", ".jar", ".chm", ".bat", ".cmd", ".ps1", ".vbs", ".vbe", ".js", ".jse",
-        ".wsf", ".wsh", ".hta", ".lnk", ".url", ".msi", ".msix", ".appx", ".appinstaller", ".iso", ".img", ".vhd", ".vhdx"
+        ".wsf", ".wsh", ".hta", ".lnk", ".url", ".msi", ".msix", ".appx", ".appinstaller", ".iso", ".img", ".vhd", ".vhdx",
+        ".msc", ".settingcontent-ms", ".appref-ms", ".scf", ".library-ms", ".search-ms", ".searchconnector-ms",
+        ".application", ".diagcab", ".html", ".htm"
     }.ToFrozenSet(StringComparer.Ordinal);
+
+    // The findings that say the name itself is the lie.
+    private static readonly FrozenSet<string> NameLies = new[] { "double-extension", "padded-extension", "bidi-override" }
+        .ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly string[] Packers =
         ["UPX0", "UPX1", ".aspack", ".adata", ".themida", ".vmp0", ".vmp1", ".MPRESS1", ".petite", ".nsp0", ".enigma1"];
@@ -82,10 +102,28 @@ public static class FileInspector
 
     public static FileKind KindOf(string name) => Kinds.GetValueOrDefault(Extension(name));
 
-    /// <summary>Cheap name-only filter: is this file worth opening at all?</summary>
-    public static bool Interesting(string name) => KindOf(name) != FileKind.None || Decoys.Contains(Extension(name));
+    /// <summary>
+    /// Cheap name-only filter: is this file worth opening at all? A web page is, only when its name is a lure:
+    /// folders are full of ordinary pages, and nothing in a page is read.
+    /// </summary>
+    public static bool Interesting(string name)
+    {
+        var extension = Extension(name);
+        var kind = Kinds.GetValueOrDefault(extension);
+        if (kind != FileKind.Page)
+            return kind != FileKind.None || Decoys.Contains(extension);
+        var findings = new List<Finding>();
+        NameFindings(name, extension, kind, findings);
+        return findings.Count > 0;
+    }
 
     public static bool IsPortableExecutable(ReadOnlySpan<byte> head) => PeOffset(head) >= 0;
+
+    /// <summary>True for the two bytes every Windows program begins with. Not yet proof of a program.</summary>
+    public static bool StartsLikeProgram(ReadOnlySpan<byte> head) => head.Length >= 2 && head[0] == (byte)'M' && head[1] == (byte)'Z';
+
+    /// <summary>True when a finding says the file's name hides what it is: the name is then the thing to defuse.</summary>
+    public static bool NameDeceives(Verdict verdict) => verdict.Findings.Any(finding => NameLies.Contains(finding.Code));
 
     public static Verdict Inspect(FileFacts facts, IReadOnlySet<string> blocked, IReadOnlySet<string> allowed,
         Func<SignatureState>? signature = null)
@@ -105,6 +143,11 @@ public static class FileInspector
             return Verdict.From(kind, []);
 
         var findings = new List<Finding>();
+        if (kind == FileKind.Page)
+        {
+            NameFindings(facts.Name, extension, kind, findings);
+            return Verdict.From(kind, findings);
+        }
         if (executableImage && Decoys.Contains(extension))
             findings.Add(new("masquerade", 70, $"Windows program stored with a {extension} name"));
         NameFindings(facts.Name, extension, kind, findings);
@@ -141,7 +184,7 @@ public static class FileInspector
     {
         // Only the embedding, override and isolate controls can reorder a name. The plain left-to-right and
         // right-to-left marks are ordinary in Arabic and Hebrew file names and are not evidence.
-        if (name.Any(c => c is >= '‪' and <= '‮' or >= '⁦' and <= '⁩'))
+        if (name.Any(c => c is >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069'))
             findings.Add(new("bidi-override", 70, "Name uses text-direction characters to hide its extension"));
 
         var stem = name.AsSpan().TrimEnd(" .");
