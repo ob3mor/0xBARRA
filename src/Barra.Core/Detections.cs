@@ -76,8 +76,8 @@ public sealed class DetectionLog
         var result = new StringBuilder(Math.Min(text.Length, 256));
         foreach (var c in text)
         {
-            if (char.IsControl(c) || char.IsSurrogate(c) || c is '؜' or '‎' or '‏' or '﻿'
-                || c is >= '‪' and <= '‮' || c is >= '⁦' and <= '⁩')
+            if (char.IsControl(c) || char.IsSurrogate(c) || c is '\u061C' or '\u200E' or '\u200F' or '\uFEFF'
+                || c is >= '\u202A' and <= '\u202E' || c is >= '\u2066' and <= '\u2069')
                 continue;
             result.Append(c);
             if (result.Length >= limit)

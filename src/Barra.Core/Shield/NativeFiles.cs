@@ -158,6 +158,39 @@ public static class NativeFiles
         throw new IOException("The file could not be removed.", new Win32Exception(error));
     }
 
+    /// <summary>
+    /// Gives the open file a new name in the folder it is in. Only the name is passed, never a path, so
+    /// Windows resolves nothing: the file cannot leave its folder, whatever a parent folder was swapped for
+    /// since the handle was opened. An existing file of that name is never replaced. The handle must carry
+    /// delete access, which <see cref="Open"/> gives a capture handle.
+    /// </summary>
+    public static void RenameInPlace(SafeFileHandle handle, string newName)
+    {
+        if (newName.Length is 0 or > 255 || newName.AsSpan().IndexOfAny('\\', '/', ':') >= 0
+            || newName.AsSpan().IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            throw new ArgumentException("Expected a plain file name.", nameof(newName));
+
+        // FILE_RENAME_INFORMATION: ReplaceIfExists, RootDirectory, FileNameLength in bytes, then the name.
+        // A null root directory with a bare name is a rename within the file's own directory.
+        var name = Encoding.Unicode.GetBytes(newName);
+        int nameOffset = 2 * IntPtr.Size + sizeof(uint);
+        var buffer = Marshal.AllocHGlobal(nameOffset + name.Length);
+        try
+        {
+            Marshal.WriteIntPtr(buffer, 0, IntPtr.Zero);
+            Marshal.WriteIntPtr(buffer, IntPtr.Size, IntPtr.Zero);
+            Marshal.WriteInt32(buffer, 2 * IntPtr.Size, name.Length);
+            Marshal.Copy(name, 0, buffer + nameOffset, name.Length);
+            var status = NtSetInformationFile(handle, out _, buffer, (uint)(nameOffset + name.Length), 10);
+            if (status != 0)
+                throw new IOException("The file could not be renamed.", new Win32Exception((int)RtlNtStatusToDosError(status)));
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
     /// <summary>Creates a new file and proves it landed at the requested path, not behind a link.</summary>
     public static FileStream CreateVerified(string path)
     {
@@ -216,16 +249,19 @@ public static class NativeFiles
 
     /// <summary>
     /// Writes the Mark of the Web. The stream's real location is read back from its handle and checked
-    /// before anything is written, so a swapped parent folder cannot redirect the content.
+    /// before anything is written or cut short, so a swapped parent folder cannot redirect the content and
+    /// cannot get a mark that is already there emptied.
     /// </summary>
     public static void WriteZone(string path, int zone)
     {
         var full = Path.GetFullPath(path);
-        using var stream = new FileStream(full + ":Zone.Identifier", FileMode.Create, FileAccess.Write, FileShare.Read);
+        // OpenOrCreate, not Create: Create would empty an existing stream before its location is known.
+        using var stream = new FileStream(full + ":Zone.Identifier", FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read);
         var parent = ResolveDirectory(Path.GetDirectoryName(full)!);
         var actual = FinalPath(stream.SafeFileHandle);
         if (parent is null || !actual.StartsWith(Path.Combine(parent, Path.GetFileName(full)), StringComparison.OrdinalIgnoreCase))
             throw new IOException("The zone stream was redirected.");
+        stream.SetLength(0);
         stream.Write(Encoding.ASCII.GetBytes($"[ZoneTransfer]\r\nZoneId={zone}\r\n"));
     }
 
@@ -285,4 +321,19 @@ public static class NativeFiles
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetFileInformationByHandle(SafeFileHandle file, int informationClass, ref byte info, int size);
+
+    // IO_STATUS_BLOCK is two pointer-sized fields.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IoStatus
+    {
+        public IntPtr Status, Information;
+    }
+
+    // kernel32's SetFileInformationByHandle turns a rename target into a full path against the current
+    // directory. The native call takes the bare name as it is.
+    [DllImport("ntdll.dll")]
+    private static extern int NtSetInformationFile(SafeFileHandle file, out IoStatus status, IntPtr information, uint length, int informationClass);
+
+    [DllImport("ntdll.dll")]
+    private static extern uint RtlNtStatusToDosError(int status);
 }

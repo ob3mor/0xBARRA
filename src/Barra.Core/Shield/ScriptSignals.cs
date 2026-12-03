@@ -164,9 +164,9 @@ internal static class ScriptSignals
         bool space = false;
         foreach (var c in raw)
         {
-            if (c is '^' or '`' or '﻿')
+            if (c is '^' or '`' or '\uFEFF')
                 continue;
-            if (char.IsWhiteSpace(c) || char.IsControl(c) || c == '�')
+            if (char.IsWhiteSpace(c) || char.IsControl(c) || c == '\uFFFD')
             {
                 space = true;
                 continue;

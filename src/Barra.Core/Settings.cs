@@ -34,7 +34,12 @@ public sealed record Settings(int SchemaVersion, string Profile, string ShieldMo
     /// <summary>
     /// Extra folders to watch besides the user profiles: an upload folder, the local path behind a file
     /// share, an FTP drop. Each must be a full local drive path. Windows, Program Files and ProgramData are
-    /// refused, because the shield has no business moving files out of them.
+    /// refused, because the shield has no business moving files out of them. This compares the text only,
+    /// and Windows can spell one of those folders in a way the text does not show: a dot or a space at the
+    /// end of a name, a short name such as PROGRA~1, a link. Set-Settings.ps1 refuses such spellings when
+    /// an administrator adds a folder, and the service compares each folder's real location before it
+    /// watches it (<see cref="InsideSystemFolder"/>). The rules here are no stricter than in 5.0.0, so a
+    /// settings file that loaded before still loads.
     /// </summary>
     private static bool ValidFolders(string[]? folders)
     {
@@ -48,12 +53,33 @@ public sealed record Settings(int SchemaVersion, string Profile, string ShieldMo
                 || folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0 || folder.Contains("..", StringComparison.Ordinal)
                 || folder.Contains('/'))
                 return false;
-            var top = folder[3..].Split('\\')[0];
-            if (top.Equals("Windows", StringComparison.OrdinalIgnoreCase) || top.Equals("ProgramData", StringComparison.OrdinalIgnoreCase)
-                || top.StartsWith("Program Files", StringComparison.OrdinalIgnoreCase))
+            if (IsSystemFolder(folder[3..].Split('\\')[0]))
                 return false;
         }
         return true;
+    }
+
+    private static bool IsSystemFolder(string top) =>
+        top.Equals("Windows", StringComparison.OrdinalIgnoreCase) || top.Equals("ProgramData", StringComparison.OrdinalIgnoreCase)
+        || top.StartsWith("Program Files", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// True when a folder's real location, as Windows reports it for the open folder, is Windows, Program
+    /// Files or ProgramData, or inside one of them, wherever this computer keeps them.
+    /// </summary>
+    public static bool InsideSystemFolder(string location)
+    {
+        if (location.Length >= 4 && location[1] == ':' && location[2] == '\\' && IsSystemFolder(location[3..].Split('\\')[0]))
+            return true;
+        foreach (var folder in new[] { Environment.SpecialFolder.Windows, Environment.SpecialFolder.ProgramFiles,
+                     Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.CommonApplicationData })
+        {
+            var system = Path.TrimEndingDirectorySeparator(Environment.GetFolderPath(folder));
+            if (system.Length > 3 && (location.Equals(system, StringComparison.OrdinalIgnoreCase)
+                    || location.StartsWith(system + '\\', StringComparison.OrdinalIgnoreCase)))
+                return true;
+        }
+        return false;
     }
 
     public static Settings Read(string path)

@@ -15,6 +15,12 @@ public sealed record JournalEntry(DateTimeOffset At, string Action, string Path,
 public sealed record AllowList(int SchemaVersion, string[] Sha256);
 
 /// <summary>
+/// Nothing more can be held: the store is full, or the folders of one user already fill the share of it
+/// they may. Nothing was taken and nothing was changed. The file is taken once held items were reviewed.
+/// </summary>
+public sealed class QuarantineFullException(string message) : InvalidOperationException(message);
+
+/// <summary>
 /// Quarantine, allowlist and detection journal under the protected state directory. A quarantined file is a
 /// renamed copy that only administrators and SYSTEM can read, next to a receipt that says where it came from.
 /// </summary>
@@ -22,6 +28,11 @@ public sealed record AllowList(int SchemaVersion, string[] Sha256);
 public sealed class ShieldStore
 {
     public const int MaxHeld = 1000;
+    /// <summary>
+    /// How much of the store the files from one user's folders may fill. Without it, one standard user
+    /// could drop a thousand small deceptive files and leave no room for anybody else's.
+    /// </summary>
+    public const int MaxHeldPerUser = 250;
     public const long MaxItemBytes = 256L * 1024 * 1024;
     private const int MaxAllowed = 4096;
     private const int MaxJournalBytes = 1024 * 1024;
@@ -29,7 +40,14 @@ public sealed class ShieldStore
     private readonly string quarantine, allowPath, journalPath;
     private readonly Lock gate = new();
     private HashSet<string> allowed = [];
-    private DateTime allowedStamp = DateTime.MinValue;
+    // The allowlist as last read, with the write time and length of the file it was read from. Both are
+    // compared: two writes can fall inside one tick of the clock Windows stamps files with, and adding or
+    // removing a hash always changes the length.
+    private (DateTime Written, long Length) allowedStamp;
+    // Where the held files came from, as of a store holding originsFor files. Another process, the
+    // dashboard or the command line, restores and deletes: a different count means read the receipts again.
+    private List<string>? origins;
+    private int originsFor = -1;
 
     public ShieldStore(string stateDirectory)
     {
@@ -50,10 +68,11 @@ public sealed class ShieldStore
     {
         lock (gate)
         {
-            var stamp = File.Exists(allowPath) ? File.GetLastWriteTimeUtc(allowPath) : DateTime.MinValue;
+            var file = new FileInfo(allowPath);
+            (DateTime Written, long Length) stamp = file.Exists ? (file.LastWriteTimeUtc, file.Length) : default;
             if (stamp != allowedStamp)
             {
-                allowed = stamp == DateTime.MinValue ? [] : ReadAllowList();
+                allowed = stamp == default ? [] : ReadAllowList();
                 allowedStamp = stamp;
             }
             return allowed;
@@ -101,13 +120,19 @@ public sealed class ShieldStore
     /// <summary>
     /// Copies the file into quarantine and removes the original through the same handle. Fails without
     /// changing anything if the file moved outside its watched folder or no longer matches what was inspected.
+    /// <paramref name="share"/> is the folder of the user the file belongs to, their profile, when the watched
+    /// folder is a user's: files from under it may fill <see cref="MaxHeldPerUser"/> places and no more.
     /// </summary>
-    public QuarantineReceipt Capture(string path, string? root, string expectedSha256, Verdict verdict, int? zone)
+    public QuarantineReceipt Capture(string path, string? root, string expectedSha256, Verdict verdict, int? zone,
+        string? share = null)
     {
         lock (gate)
         {
-            if (HeldCount >= MaxHeld)
-                throw new InvalidOperationException("Quarantine is full. Review and delete held items.");
+            var heldNow = HeldCount;
+            if (heldNow >= MaxHeld)
+                throw new QuarantineFullException("Quarantine is full. Review and delete held items.");
+            if (share is not null && HeldUnder(share, heldNow) >= MaxHeldPerUser)
+                throw new QuarantineFullException("One user's share of the quarantine is full. Review and delete held items.");
             using var handle = NativeFiles.Open(path, capture: true);
             var final = NativeFiles.FinalPath(handle);
             if (root is not null && !NativeFiles.IsUnder(final, root))
@@ -131,6 +156,11 @@ public sealed class ShieldStore
                     [.. verdict.Findings.Select(f => f.Code)], zone, DateTimeOffset.UtcNow, null);
                 LocalFiles.WriteJson(ReceiptPath(id), receipt);
                 NativeFiles.DeleteByHandle(handle);
+                if (origins is not null && originsFor == heldNow)
+                {
+                    origins.Add(final);
+                    originsFor++;
+                }
                 return receipt;
             }
             catch
@@ -140,6 +170,16 @@ public sealed class ShieldStore
                 throw;
             }
         }
+    }
+
+    private int HeldUnder(string share, int heldNow)
+    {
+        if (origins is null || originsFor != heldNow)
+        {
+            origins = [.. List().Where(receipt => receipt.State == "held").Select(receipt => receipt.OriginalPath)];
+            originsFor = heldNow;
+        }
+        return origins.Count(origin => NativeFiles.IsUnder(origin, share));
     }
 
     public QuarantineReceipt[] List() => [.. Directory.EnumerateFiles(quarantine, "*.json")

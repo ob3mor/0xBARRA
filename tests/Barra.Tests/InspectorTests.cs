@@ -22,6 +22,16 @@ public sealed class InspectorTests
     [InlineData("disk.iso", FileKind.Container)]
     [InlineData("notes.txt", FileKind.None)]
     [InlineData("archive", FileKind.None)]
+    [InlineData("users.msc", FileKind.Script)]
+    [InlineData("vpn.SettingContent-ms", FileKind.Script)]
+    [InlineData("fix.diagcab", FileKind.Installer)]
+    [InlineData("setup.application", FileKind.Installer)]
+    [InlineData("tool.appref-ms", FileKind.Shortcut)]
+    [InlineData("desktop.scf", FileKind.Shortcut)]
+    [InlineData("docs.library-ms", FileKind.Shortcut)]
+    [InlineData("found.search-ms", FileKind.Shortcut)]
+    [InlineData("page.html", FileKind.Page)]
+    [InlineData("page.HTM", FileKind.Page)]
     public void ExtensionSelectsTheKind(string name, FileKind kind) => Assert.Equal(kind, FileInspector.KindOf(name));
 
     [Fact]
@@ -48,6 +58,12 @@ public sealed class InspectorTests
     [InlineData("report.docx.lnk", "double-extension", "clean")]
     [InlineData("annual\u202Efdp.exe", "bidi-override", "block")]
     [InlineData("invoice.pdf                                .exe", "padded-extension", "block")]
+    [InlineData("invoice.pdf.msc", "double-extension", "suspicious")]
+    [InlineData("statement.xlsx.diagcab", "double-extension", "suspicious")]
+    [InlineData("offer.docx.application", "double-extension", "suspicious")]
+    [InlineData("scan.pdf.settingcontent-ms", "double-extension", "suspicious")]
+    [InlineData("invoice.pdf.html", "double-extension", "suspicious")]
+    [InlineData("photo.jpg.appref-ms", "double-extension", "clean")]
     public void DeceptiveNamesAreScored(string name, string code, string level)
     {
         var verdict = FileInspector.Inspect(new(name, Text), None, None);
@@ -67,6 +83,36 @@ public sealed class InspectorTests
     [InlineData("تقرير\u200F2026.exe")]
     public void OrdinaryMultiPartNamesAreNotDeceptive(string name) =>
         Assert.Empty(FileInspector.Inspect(new(name, Text), None, None).Findings);
+
+    [Theory]
+    [InlineData("index.html", false)]
+    [InlineData("report.final.htm", false)]
+    [InlineData("invoice.pdf.html", true)]
+    [InlineData("invoice\u202Efdp.html", true)]
+    [InlineData("users.msc", true)]
+    [InlineData("photo.jpg", true)]
+    [InlineData("notes.md", false)]
+    public void OnlyAWebPageWithADeceptiveNameIsOpened(string name, bool interesting) =>
+        Assert.Equal(interesting, FileInspector.Interesting(name));
+
+    [Fact]
+    public void AWebPageIsJudgedByItsNameAlone()
+    {
+        // Downloaded, unsigned, and its text mentions tools: none of that is evidence for a page.
+        var body = Encoding.UTF8.GetBytes(Join("<p>", "power", "shell ", "-enc", "odedcommand ", new string('A', 40), "</p>"));
+        var page = FileInspector.Inspect(new("invoice.pdf.html", body, ZoneId: 3), None, None);
+        Assert.Equal((FileKind.Page, "double-extension"), (page.Kind, Assert.Single(page.Findings).Code));
+        Assert.True(FileInspector.NameDeceives(page));
+        Assert.False(FileInspector.NameDeceives(FileInspector.Inspect(new("photo.jpg", Program()), None, None)));
+    }
+
+    [Fact]
+    public void DownloadedConsoleFileIsSuspicious()
+    {
+        var verdict = FileInspector.Inspect(new("users.msc", Text, ZoneId: 3), None, None, () => SignatureState.Unsigned);
+        Assert.Equal(("suspicious", "internet-unsigned"), (verdict.Level, Assert.Single(verdict.Findings).Code));
+        Assert.Equal("clean", FileInspector.Inspect(new("users.msc", Text), None, None).Level);
+    }
 
     [Fact]
     public void BrowserJavaScriptIsNotAScriptHostLoader()
