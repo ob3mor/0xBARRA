@@ -149,6 +149,19 @@ try {
         # The shield took the file before the program could start, or this computer forbids starting it there.
         $stopped = 'running-program check skipped: it could not be started'
     }
+    # A deceptive file that is too large to quarantine is renamed where it is. The sample is empty space
+    # with a deceptive name, not a program.
+    $large = Join-Path $watch 'archive.pdf.exe'
+    $blocked = $large + '.0xBARRA-blocked'
+    $stream = [IO.File]::Open($large, 'CreateNew', 'Write', 'None')
+    try { $stream.SetLength(268435456 + 65536) } finally { $stream.Dispose() }
+    Wait-Until { (Test-Path -LiteralPath $blocked) -and -not (Test-Path -LiteralPath $large) } 'The shield did not rename a deceptive file that is too large to quarantine.'
+    $actions = @(& $cli shield log --state $scratch | Out-String | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.path -eq $large } | ForEach-Object { $_.action })
+    if ($actions -notcontains 'renamed') { throw 'The journal does not show the rename.' }
+    $frame = & $cli --dev tui --snapshot --view detections | Out-String
+    if ($LASTEXITCODE -ne 0 -or $frame -notmatch 'archive\.pdf\.exe' -or $frame -notmatch 'renamed') { throw 'The dashboard did not show the renamed file.' }
+    Remove-Item -LiteralPath $blocked -Force
+
     $result = & $cli --dev privacy status | Out-String | ConvertFrom-Json
     if ($result.processEvents -ne $false -or $result.fileExecution -ne $false -or $result.cloudUpload -ne $false) { throw 'Unexpected privacy state.' }
 
@@ -159,7 +172,7 @@ try {
     $service.WaitForExit(5000) | Out-Null
     $once = Start-Process -FilePath $notify -ArgumentList '--dev','--once' -PassThru -Wait
     if ($once.ExitCode -ne 1) { throw 'The notification agent reported a snapshot from a stopped service.' }
-    Write-Output "PASS: IPC reconnect, malformed-frame survival, shield quarantine, restore with allowlist, journal, scan, dashboard frames, named detections, command palette, restore from the dashboard, $stopped, privacy report and notification agent poll."
+    Write-Output "PASS: IPC reconnect, malformed-frame survival, shield quarantine, restore with allowlist, journal, scan, dashboard frames, named detections, command palette, restore from the dashboard, $stopped, a large deceptive file renamed where it is, privacy report and notification agent poll."
 } finally {
     if (-not $service.HasExited) { Stop-Process -Id $service.Id }
     $service.WaitForExit(5000) | Out-Null

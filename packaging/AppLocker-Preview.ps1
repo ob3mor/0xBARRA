@@ -1,3 +1,6 @@
+# Laboratory helper. Not part of the product and not shipped in the bundle: Harden.ps1 is what applies
+# AppLocker. This only prints an audit-only sample policy for one reviewed file and one standard lab
+# account, to look at what Windows generates. It changes nothing on the computer.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Executable,

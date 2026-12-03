@@ -709,15 +709,17 @@ function Get-IntelPackageFolder {
 # ---------------------------------------------------------------------------------------------------------
 # Settings and policy readers
 # ---------------------------------------------------------------------------------------------------------
-# -WatchFolder replaces the stored list every time, so the list this script last set is kept in $ctx.WatchFolders
-# for the callers that must not lose it. -LeaveRunning turns off the stopping of running flagged programs.
+# Set-Settings.ps1 keeps whatever it is not given, so this helper names everything: the profile, the mode,
+# the watch folders (or that there are none) and whether running flagged programs are stopped. Each call
+# therefore leaves exactly the settings its arguments say. The list last set is kept in $ctx.WatchFolders.
+# -LeaveRunning turns off the stopping of running flagged programs.
 # -AwaitRead also waits until the service has provably read the file: stopRunning is not in the status
 # snapshot, but each monitor cycle stamps its time first and reads the settings next, so a snapshot stamped
 # after the file was written was built from it.
 function Set-BarraSettings([string]$ProfileName, [string]$Mode, [string[]]$WatchFolder = @(), [switch]$LeaveRunning, [switch]$AwaitRead) {
     $arguments = @('-Profile', $ProfileName, '-ShieldMode', $Mode, '-ConfirmChange')
-    if ($WatchFolder.Count -gt 0) { $arguments = $arguments + @('-WatchFolder') + $WatchFolder }
-    if ($LeaveRunning) { $arguments = $arguments + @('-LeaveRunning') }
+    if ($WatchFolder.Count -gt 0) { $arguments = $arguments + @('-WatchFolder') + $WatchFolder } else { $arguments = $arguments + @('-NoWatchFolders') }
+    if ($LeaveRunning) { $arguments = $arguments + @('-LeaveRunning') } else { $arguments = $arguments + @('-RunningPrograms', 'Stop') }
     $applied = Invoke-AdminScript 'Set-Settings.ps1' $arguments 600
     if ($applied.ExitCode -ne 0) { throw ('Set-Settings.ps1 exited ' + $applied.ExitCode + ': ' + (Get-Tail $applied)) }
     $writtenAt = [DateTimeOffset]::UtcNow
@@ -1457,6 +1459,37 @@ function Invoke-MainPhase {
         'watched_after_s=' + (Format-Seconds $watched) + ' gone_after_s=' + (Format-Seconds $gone) + ' system_folder=refused'
     }
 
+    # Up to 5.0.0 the script wrote every setting on each run: leaving out -ShieldMode put the shield back to
+    # audit and leaving out -WatchFolder removed the folders.
+    Invoke-Check 'Set-Settings changes only what is named' {
+        $uploads = Join-Path $LabDir 'uploads'
+        $settingsPath = Join-Path $StateDir 'settings.json'
+        $partial = Invoke-AdminScript 'Set-Settings.ps1' @('-ScanIntervalSeconds', '4', '-ConfirmChange') 600
+        if ($partial.ExitCode -ne 0) { throw ('Set-Settings.ps1 -ScanIntervalSeconds 4 exited ' + $partial.ExitCode + ': ' + (Get-Tail $partial)) }
+        $kept = Read-JsonFile $settingsPath
+        if ([string]$kept.profile -ne 'strict' -or [string]$kept.shieldMode -ne 'enforce' -or [string]$kept.scanIntervalSeconds -ne '4' -or
+            $kept.stopRunning -ne $true -or @($kept.watchFolders) -notcontains $uploads) {
+            throw ('naming only the interval left ' + $kept.profile + '/' + $kept.shieldMode + '/' + $kept.scanIntervalSeconds + ' stopRunning=' + $kept.stopRunning + ' folders=' + (@($kept.watchFolders) -join '|'))
+        }
+        $before = [IO.File]::ReadAllText($settingsPath)
+        $nothing = Invoke-AdminScript 'Set-Settings.ps1' @('-ConfirmChange') 600
+        if ($nothing.ExitCode -eq 0) { throw 'a call that names no setting was accepted' }
+        $short = Invoke-AdminScript 'Set-Settings.ps1' @('-WatchFolder', 'C:\PROGRA~1', '-ConfirmChange') 600
+        if ($short.ExitCode -eq 0) { throw 'Program Files written as a short name was accepted as a watch folder' }
+        if ([IO.File]::ReadAllText($settingsPath) -cne $before) { throw 'a refused call changed settings.json' }
+        $back = Invoke-AdminScript 'Set-Settings.ps1' @('-ScanIntervalSeconds', '3', '-ConfirmChange') 600
+        if ($back.ExitCode -ne 0) { throw ('Set-Settings.ps1 -ScanIntervalSeconds 3 exited ' + $back.ExitCode + ': ' + (Get-Tail $back)) }
+        $restored = Read-JsonFile $settingsPath
+        if ([string]$restored.profile -ne 'strict' -or [string]$restored.shieldMode -ne 'enforce' -or [string]$restored.scanIntervalSeconds -ne '3' -or @($restored.watchFolders) -notcontains $uploads) {
+            throw 'the interval was not put back with everything else kept'
+        }
+        $null = Wait-OrThrow 'the service to still report strict/enforce' 120 {
+            $now = Get-Status
+            $now.profile -eq 'strict' -and $now.shield.mode -eq 'enforce'
+        } 1000
+        'interval_only=profile, mode, watch folder and stopping kept; no_setting_named=refused short_name=refused; interval put back'
+    }
+
     Invoke-Check 'file flagged during audit is taken once enforcing' {
         if (-not $ctx.AuditSample) { throw 'there is no audit sample' }
         'gone_after_s=' + (Format-Seconds (Wait-Gone $ctx.AuditSample))
@@ -1467,6 +1500,27 @@ function Invoke-MainPhase {
         $ctx.DownloadSampleText = New-InertSample $sample 'my Downloads'
         $ctx.DownloadSample = $sample
         'gone_after_s=' + (Format-Seconds (Wait-Gone $sample))
+    }
+
+    # A file over 256 MB is not copied into quarantine. When its name is the lie, the shield renames it where
+    # it lies, so that a double-click no longer starts it. The sample holds no program: it is empty space.
+    Invoke-Check 'deceptive file too large to quarantine is renamed where it is' {
+        $large = Join-Path $MyDownloads ('archive-' + [Guid]::NewGuid().ToString('N').Substring(0, 6) + '.pdf.exe')
+        $blocked = $large + '.0xBARRA-blocked'
+        $length = [long]268435456 + 65536
+        try {
+            $stream = [IO.File]::Open($large, 'CreateNew', 'Write', 'None')
+            try { $stream.SetLength($length) } finally { $stream.Dispose() }
+            $renamed = Wait-OrThrow 'the shield to rename the large file' 120 { (Test-Path -LiteralPath $blocked) -and -not (Test-Path -LiteralPath $large) } 200
+            if ((Get-Item -LiteralPath $blocked).Length -ne $length) { throw 'the renamed file is not the size it was' }
+            $null = Wait-OrThrow 'the journal to say renamed' 60 { $null -ne (Find-JournalEntry $large 'renamed') } 1000
+            if (Find-Receipt $large) { throw 'a file too large to hold has a quarantine receipt' }
+            'bytes=' + $length + ' renamed_after_s=' + (Format-Seconds $renamed) + ' new_name=' + (Split-Path -Leaf $blocked) + ' journal=renamed receipt=none'
+        } finally {
+            foreach ($leftover in @($large, $blocked)) {
+                if (Test-Path -LiteralPath $leftover) { Remove-Item -LiteralPath $leftover -Force -ErrorAction SilentlyContinue }
+            }
+        }
     }
 
     Invoke-Check 'deceptive name in another user''s Downloads is quarantined' {
@@ -1820,8 +1874,9 @@ function Invoke-MainPhase {
         if ($refused.ExitCode -eq 0) { throw ('Fleet.ps1 -Action Settings ran without -ConfirmChange: ' + (Get-Tail $refused.Run 200)) }
         if ([IO.File]::ReadAllText($settingsPath) -cne $before) { throw 'the settings changed although -ConfirmChange was not given' }
 
-        # The Settings action passes no -WatchFolder, and Set-Settings.ps1 replaces the list. The folders this
-        # script had set are put back straight afterwards, so the shield watches what it watched before.
+        # The Settings action names only the profile and the mode, and Set-Settings.ps1 keeps the rest. The
+        # folders this script had set must still be there. They are set again afterwards whatever happened,
+        # so the shield watches what it watched before.
         $keep = @($ctx.WatchFolders)
         try {
             $changed = Invoke-Fleet '-Action Settings -Profile strict -ShieldMode enforce -ConfirmChange'
@@ -1832,6 +1887,8 @@ function Invoke-MainPhase {
             if ([string]$changed.Rows[0].Profile -ne 'strict' -or [string]$changed.Rows[0].Shield -ne 'enforce') { throw ('the Settings row says ' + $changed.Rows[0].Profile + '/' + $changed.Rows[0].Shield) }
             $stored = Read-JsonFile $settingsPath
             if ([string]$stored.profile -ne 'strict' -or [string]$stored.shieldMode -ne 'enforce') { throw ('settings.json now holds ' + $stored.profile + '/' + $stored.shieldMode) }
+            $storedFolders = @($stored.watchFolders | Where-Object { $_ })
+            if (($storedFolders -join '|') -ne ($keep -join '|')) { throw ('the Settings action changed the watch folders from [' + ($keep -join '|') + '] to [' + ($storedFolders -join '|') + ']') }
             $null = Wait-OrThrow 'the service to still report strict/enforce' 120 {
                 $now = Get-Status
                 $now.profile -eq 'strict' -and $now.shield.mode -eq 'enforce'
@@ -1840,7 +1897,7 @@ function Invoke-MainPhase {
             $null = Set-BarraSettings 'strict' 'enforce' $keep -AwaitRead
         }
         'one row for ' + $row.Computer + ': health=online shield=' + $row.Shield + ' profile=' + $row.Profile + ' held=' + $row.Held + ' as status says; quarantine rows=' + $listed.Rows.Count +
-            '; Settings without -ConfirmChange refused (exit ' + $refused.ExitCode + '), with it: changed, service still strict/enforce; watch folders put back=' + $keep.Count
+            '; Settings without -ConfirmChange refused (exit ' + $refused.ExitCode + '), with it: changed, service still strict/enforce; watch folders kept=' + $keep.Count
     }
 
     # The Protection page saves settings from the dashboard: left and right change the highlighted row (the
@@ -2176,7 +2233,7 @@ function Invoke-MainPhase {
     # Whatever the check above found, every later check runs with the default again: running programs are stopped.
     Invoke-Step 'stopping of running flagged programs is switched on again' {
         $null = Set-BarraSettings 'strict' 'enforce' $ctx.WatchFolders -AwaitRead
-        if ((Read-JsonFile (Join-Path $StateDir 'settings.json')).stopRunning -ne $true) { throw 'settings.json does not say stopRunning=true after Set-Settings.ps1 without -LeaveRunning' }
+        if ((Read-JsonFile (Join-Path $StateDir 'settings.json')).stopRunning -ne $true) { throw 'settings.json does not say stopRunning=true after Set-Settings.ps1 -RunningPrograms Stop' }
     }
 
     # ----- robustness --------------------------------------------------------------------------------
