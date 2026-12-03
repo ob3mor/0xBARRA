@@ -2,9 +2,11 @@
 
 This page separates what was run from what was not. A unit test or a development-console check is not evidence that the installed service protects a real profile or that Windows enforces a policy, so those are recorded separately from the virtual machine run.
 
-## After 5.0.0 · 2026-12-03 · not released
+## Version 5.1.0 · 2026-12-03
 
-A review of 5.0.0 found the defects below. They are fixed in the source, in the pull request from the branch `feature/review-fixes`. No version number was changed and nothing was released: the 5.0.0 download does not have these fixes, and everything from "Version 5.0.0" down this page describes that release as it was tested.
+Version 5.1.0 is 5.0.0 with the defects below fixed. A review of 5.0.0 found them, except the last two. Everything from "Version 5.0.0" down this page describes that release as it was tested, and the 5.0.0 download does not have these fixes.
+
+The copy of this page that is packed into the executable was written before that executable was built, so it cannot hold the file's own hash or the result of installing it. Those are in the repository's copy of this page, under "The release executable", and in the release notes.
 
 | Defect in 5.0.0 | What it did | Now | Evidence |
 | --- | --- | --- | --- |
@@ -19,10 +21,15 @@ A review of 5.0.0 found the defects below. They are fixed in the source, in the 
 | A file left in place was counted again on every look | `Flagged` rose on each write and each sweep | Counted, journaled and listed once | Unit tests only |
 | Smaller ones | A sweep skipped files with the System attribute, which any user can set. The Mark of the Web was truncated before the location check. `terminated` was not journaled when the capture after it failed. The Protection page did not offer to save a change of only the running-programs choice. `Barra.Core.dll` and `Barra.Service.exe` carried version 1.0.0. `Set-Notifications.ps1` help said no file is named. `AppLocker-Preview.ps1`, a laboratory helper, was shipped in the bundle | Fixed | Unit tests where one applies |
 | The allowlist cache compared only the file's write time | Two writes inside one tick of the clock left the service with the older list. Found when a test failed once in this work, not by the review | The file's length is compared as well | Six runs of the test suite since, none failed |
+| `Harden.ps1` gave Windows three minutes to compile AppLocker rules, and did not say why a rollback was incomplete | Found by the acceptance of a first 5.1.0 build, which was not released, not by the review. On the Windows 10 guest `Restore` ended with "Rollback is incomplete: AppLocker local policy" in two runs out of two that evening, once after Audit and once after Enforce. In the guest kept from the first of them the registry values, the ASR rules and the AppLocker rules had been put back, and only the receipt still said applied, so `Remove.ps1` refused. The script hid which step had failed. A diagnostic run with a copy of the script that timed its own steps then measured Windows' converter task at 1 to 79 seconds for one run in a quiet guest, and the task queues behind a run that is already in progress, so the three-minute limit is the likely step. That is an inference: the failing runs did not record it | The script waits for a run in progress and then for its own, ten minutes each, and the message carries the reason | The runs of the release file, in the repository's copy of this page |
 
-AppLocker's scope was a finding too, and it is a limit, not a defect: the rules cover programs, installers and scripts, not libraries, and Windows' own programs stay allowed. It is now stated in the README and the threat model. Nothing was changed in `Harden.ps1`.
+AppLocker's scope was a finding too, and it is a limit, not a defect: the rules cover programs, installers and scripts, not libraries, and Windows' own programs stay allowed. It is now stated in the README and the threat model. Nothing was changed in `Harden.ps1` for it.
 
-**Installed on the three isolated VMs.** The same guests and the same three commands as for 5.0.0 below, one after another, with the executable `11C960E5F59A63EA97D90C86A696246346A8BE2A3D99A9A669CDE785D89DE5B0` built from this branch. Each guest was returned to its snapshot. The acceptance has two more checks than for 5.0.0: `Set-Settings.ps1` changes only what is named, and a deceptive file too large to quarantine is renamed where it is. The fleet check now also requires the watch folders to survive `-Action Settings`. The cleaned logs are in `docs/evidence/after-5.0.0`, and the 5.0.0 logs beside that folder are untouched.
+### Before the release build
+
+These runs were made on the fixes before the version number was changed to 5.1.0. They are kept as they were recorded, and they are not the runs of the release file.
+
+**Installed on the three isolated VMs.** The same guests and the same three commands as for 5.0.0 below, one after another, with the executable `11C960E5F59A63EA97D90C86A696246346A8BE2A3D99A9A669CDE785D89DE5B0`, built from the same source while it still carried the number 5.0.0. That file was not released. Each guest was returned to its snapshot. The acceptance has two more checks than for 5.0.0: `Set-Settings.ps1` changes only what is named, and a deceptive file too large to quarantine is renamed where it is. The fleet check now also requires the watch folders to survive `-Action Settings`. The cleaned logs are in `docs/evidence/after-5.0.0`, and the 5.0.0 logs beside that folder are untouched.
 
 | Guest | Result | The two new checks |
 | --- | --- | --- |
@@ -335,9 +342,9 @@ Found by reading the 4.0.0 code.
 | Defender ASR rules actually blocking a behaviour. Their configured action was read back, and events 1121 and 1122 were not triggered | NOT RUN |
 | More than two user profiles, and an Entra ID account | NOT RUN |
 | Days of normal use: false positives on a user's real downloads, and Audit events on a working desktop | NOT RUN |
-| The one-line installer downloading from GitHub. The repository is private, so the release returns 404 to an anonymous request, and the guests have no network. What ran is `setup.ps1` handed the release executable offline in each guest, its 404 message on the workstation, and its download code against a local server (section 4). Downloading from the real release and `irm ... \| iex` from GitHub become testable once the repository is public | NOT RUN |
+| The one-line installer downloading from GitHub. The guests have no network. What ran is `setup.ps1` handed the release executable offline in each guest, its 404 message on the workstation while the repository was private, and its download code against a local server (section 4). The repository is public now and the release files answer an anonymous request, but `irm ... \| iex` from GitHub and the download from the real release have not been run | NOT RUN |
 | Code signing and release provenance. Builds are unsigned, and the hash `setup.ps1` checks comes from the same release as the executable | NOT RUN |
-| CI. GitHub did not start the workflow because of an account billing block, so the checks have run on one workstation and its three VMs only | NOT RUN |
+| CI on anything installed. The workflow has passed since 3 December 2026, and it runs the unit tests and the development console on a build machine. It installs nothing and changes no policy | NOT RUN |
 | A deceptive file over 256 MB that is already running as a program. The code renames it and does not end the program. Not tried | NOT RUN |
 | From the changes after 5.0.0, on an installed service: a full quarantine and the retry once room is made, one user's share of 250, the order in which waiting files are taken, a work or school OneDrive folder, a watch folder in `settings.json` that is really a system folder, and a program header beyond the first 4 KB. These have unit tests only | NOT RUN |
 | The new `Fleet.ps1` against a computer that still has the 5.0.0 `Set-Settings.ps1`, and installing the new build over an installed 5.0.0 | NOT RUN |

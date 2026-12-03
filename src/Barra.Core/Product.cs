@@ -6,7 +6,7 @@ public static class Product
 {
     public const string DisplayName = "0xBΛRRΛ";
     public const string ServiceName = "0xBARRASvc";
-    public const string Version = "5.0.0";
+    public const string Version = "5.1.0";
     public const int SchemaVersion = 2;
     public const string PipeName = "0xBARRA.v2";
     public const string DevelopmentPipe = "0xBARRA.dev.v2";

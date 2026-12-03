@@ -58,7 +58,7 @@ irm https://github.com/ob3mor/0xBARRA/releases/latest/download/setup.ps1 | iex
 
 `setup.ps1` downloads `0xBARRA.exe` from the latest release into a new folder only administrators and SYSTEM can write, refuses it unless its SHA-256 matches the `SHA256SUMS.txt` published with the release, says what it will do and waits for you to type YES. Then it runs the same `admin\Install.ps1` as below and deletes the download. The hash comes from the same release, so it catches a damaged download but trusts GitHub. The executable is not code-signed.
 
-From a script, pass the answer instead of typing it. `-Version v5.0.0` pins a release, and `-Notifications On|Off` is passed to the installer:
+From a script, pass the answer instead of typing it. `-Version v5.1.0` pins a release, and `-Notifications On|Off` is passed to the installer:
 
 ```powershell
 & ([scriptblock]::Create((irm https://github.com/ob3mor/0xBARRA/releases/latest/download/setup.ps1))) -ConfirmChange
@@ -277,5 +277,5 @@ Policy hardening is independent of the service: undo it with `Harden.ps1 -Action
 | Issue says a watch folder is not watched | A folder in `settings.json` is really Windows, Program Files or ProgramData, or inside one of them, although it was written another way. Remove it with `Set-Settings.ps1 -WatchFolder` |
 | Shield `Skipped` keeps rising | Files stayed locked, or the queue overflowed during heavy file activity |
 | `Watched folders` is lower than expected | A folder does not exist, or it is a link and was refused |
-| `Harden.ps1` reports that the policy converter did not finish | Windows was still compiling the AppLocker policy after three minutes. The script has already rolled back. Run it again |
+| `Harden.ps1` says Windows was still compiling the AppLocker policy | Windows turns AppLocker rules into the form it enforces with a task of its own, which usually takes seconds and has taken minutes. The script waits ten minutes for a run that is in progress and ten for its own. From Apply, the script has already rolled back: run it again later. From Restore, the message starts with `Rollback is incomplete`: the registry values, the ASR rules and the AppLocker rules have been put back, and the snapshot is kept as applied until the same Restore command is run again and finishes. `Remove.ps1` refuses until then |
 | A restored file is taken again | Its hash is in the signed feed |

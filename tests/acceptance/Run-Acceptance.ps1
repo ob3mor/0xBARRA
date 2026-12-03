@@ -22,11 +22,17 @@ Exit code 0 when all three phases finished with failed=0.
 
 .EXAMPLE
 ./tests/acceptance/Run-Acceptance.ps1 -Vm Barra-Win11-QA -Executable artifacts/win-x64/0xBARRA.exe
+
+.EXAMPLE
+./tests/acceptance/Run-Acceptance.ps1 -Vm Barra-Win11-QA -Executable artifacts/win-x64/0xBARRA.exe -PreviousExecutable C:\Releases\5.0.0\0xBARRA.exe
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Vm,
     [Parameter(Mandatory)][string]$Executable,
+    # The executable of the release before this one. When given, the final phase installs it, changes its
+    # settings with the new Fleet.ps1 and upgrades it to -Executable. Without it those checks come out as INFO.
+    [string]$PreviousExecutable,
     [string]$Work = (Join-Path $env:TEMP 'BarraAcceptance'),
     # How long this guest needs from power-on to a usable desktop. A single-CPU guest needs 150 to 250 s.
     [int]$BootSeconds = 240,
@@ -96,8 +102,15 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot '..\..\packaging\Setup.ps1') -De
 $viso = Join-Path $Pad 'Accept.viso'
 $descriptor = "--iprt-iso-maker-file-marker-bourne-sh $([guid]::NewGuid()) --volume-id=BarraQA --udf --joliet`n" +
     "'/0xBARRA.exe=$(Join-Path $Pad '0xBARRA.exe')'`n'/Accept.ps1=$(Join-Path $Pad 'Accept.ps1')'`n'/Setup.ps1=$(Join-Path $Pad 'Setup.ps1')'`n"
+$previousCopy = Join-Path $Pad '0xBARRA-previous.exe'
+if (Test-Path -LiteralPath $previousCopy) { Remove-Item -LiteralPath $previousCopy -Force }
+if ($PreviousExecutable) {
+    Copy-Item -LiteralPath (Get-Item -LiteralPath $PreviousExecutable).FullName -Destination $previousCopy -Force
+    $descriptor += "'/0xBARRA-previous.exe=$previousCopy'`n"
+}
 [IO.File]::WriteAllText($viso, $descriptor, [Text.Encoding]::ASCII)
 Write-Step ("release sha256 " + (Get-FileHash -LiteralPath (Join-Path $Pad '0xBARRA.exe')).Hash)
+if ($PreviousExecutable) { Write-Step ("previous release sha256 " + (Get-FileHash -LiteralPath $previousCopy).Hash) }
 
 $null = Invoke-Vb snapshot $Vm take $snapshot --description 'Temporary: state before an acceptance run'
 Write-Step "snapshot $snapshot taken"
