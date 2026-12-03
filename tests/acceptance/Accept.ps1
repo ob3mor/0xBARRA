@@ -51,6 +51,9 @@ $Notify = Join-Path $Root 'cli\0xBARRA-notify.exe'
 $RunName = '0xBARRA Notify'
 $ReleaseExe = Join-Path $PSScriptRoot '0xBARRA.exe'
 $SetupScript = Join-Path $PSScriptRoot 'Setup.ps1'
+# The release before this one, for the upgrade test in the final phase. Optional: the host puts it on the disc.
+$PreviousExe = Join-Path $PSScriptRoot '0xBARRA-previous.exe'
+$PreviousBundle = 'C:\BarraPrevious'
 $System32 = Join-Path $env:SystemRoot 'System32'
 $PowerShellExe = Join-Path $System32 'WindowsPowerShell\v1.0\powershell.exe'
 $CmdExe = Join-Path $System32 'cmd.exe'
@@ -738,9 +741,11 @@ function Set-BarraSettings([string]$ProfileName, [string]$Mode, [string[]]$Watch
 
 # admin\Fleet.ps1 in its own Windows PowerShell, as an administrator runs it, with the -PassThru rows as JSON.
 # ExitCode is 1 when Fleet.ps1 ended with a terminating error.
-function Invoke-Fleet([string]$Tail = '', [int]$TimeoutSeconds = 600) {
+function Invoke-Fleet([string]$Tail = '', [int]$TimeoutSeconds = 600, [switch]$FromBundle) {
     $fleet = Join-Path $Root 'admin\Fleet.ps1'
-    if (-not (Test-Path -LiteralPath $fleet -PathType Leaf)) { throw 'admin\Fleet.ps1 is not installed' }
+    # From the extracted bundle: the new Fleet.ps1, whatever version is installed on this computer.
+    if ($FromBundle) { $fleet = Join-Path $Bundle 'admin\Fleet.ps1' }
+    if (-not (Test-Path -LiteralPath $fleet -PathType Leaf)) { throw ($fleet + ' is not there') }
     $command = "ConvertTo-Json -InputObject @(& '" + $fleet + "' " + $Tail + " -PassThru) -Depth 4 -Compress"
     $ran = Invoke-Native $PowerShellExe @('-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-ExecutionPolicy', 'Bypass', '-Command', $command) $TimeoutSeconds
     $rows = @()
@@ -3071,6 +3076,155 @@ function Invoke-FinalPhase {
         if ($null -eq $service -or $service.State -ne 'Running') { throw 'the installed service is no longer running' }
         if ((Get-Status).health -ne 'online') { throw 'the installed service is not online any more' }
         'exit=' + $refused.ExitCode + ', says it is already installed and how to upgrade, installed service still online'
+    }
+
+    # Upgrade from the previous release, when the host put its executable on the disc. The steps are the ones
+    # the operations guide gives: the installed Remove.ps1, which keeps the state, then the new Install.ps1.
+    if (-not (Test-Path -LiteralPath $PreviousExe -PathType Leaf)) {
+        Write-Result 'INFO' 'upgrade from the previous release' ('not run: ' + $PreviousExe + ' is not on the disc')
+    } else {
+        Invoke-Check 'the previous release installs, for the upgrade test' {
+            if ($null -ne (Get-BarraService) -or (Test-Path -LiteralPath $Root)) {
+                $cleared = Invoke-RemoveScript @('-ConfirmChange', '-RemoveData')
+                $null = Wait-Until { $null -eq (Get-BarraService) -and -not (Test-Path -LiteralPath $Root) } 120 1000
+                if ($null -ne (Get-BarraService) -or (Test-Path -LiteralPath $Root)) { throw ('the installation before it could not be cleared: ' + (Get-Tail $cleared)) }
+            }
+            if (Test-Path -LiteralPath $PreviousBundle) { Remove-Item -LiteralPath $PreviousBundle -Recurse -Force }
+            $hash = (Get-FileHash -LiteralPath $PreviousExe -Algorithm SHA256).Hash
+            $extracted = Invoke-Native $PreviousExe @('--extract', $PreviousBundle) 1200
+            if ($extracted.ExitCode -ne 0) { throw ('--extract of the previous release exited ' + $extracted.ExitCode + ': ' + (Get-Tail $extracted)) }
+            $installer = Join-Path $PreviousBundle 'admin\Install.ps1'
+            if (-not (Test-Path -LiteralPath $installer -PathType Leaf)) { throw ('the previous bundle has no admin\Install.ps1') }
+            $installed = Invoke-Native $PowerShellExe @('-NoProfile', '-NonInteractive', '-OutputFormat', 'Text', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-ConfirmChange') 1800
+            if ($installed.ExitCode -ne 0) { throw ('the previous Install.ps1 exited ' + $installed.ExitCode + ': ' + (Get-Tail $installed)) }
+            $null = Wait-OrThrow 'status online' 240 { (Get-Status).health -eq 'online' } 1000
+            $null = Wait-OrThrow 'the shield to report its mode' 60 { (Get-Status).shield.mode -ne 'starting' } 500
+            $status = Get-Status
+            if (-not [string]$status.version) { throw 'the previous release reports no version' }
+            $ctx.PreviousVersion = [string]$status.version
+            'sha256=' + $hash + ' version=' + $status.version + ' health=' + $status.health + ' shield=' + $status.shield.mode
+        }
+        $previousInstalled = $script:LastCheckPassed
+
+        if (-not $previousInstalled) {
+            Skip-Check 'the new Fleet.ps1 changes the settings of the previous release and keeps the rest' 'the previous release was not installed'
+        } else {
+            # Fleet.ps1 runs the Set-Settings.ps1 that is installed on each computer. One from before
+            # -RunningPrograms writes the whole file, so Fleet.ps1 carries the other settings over itself.
+            Invoke-Check 'the new Fleet.ps1 changes the settings of the previous release and keeps the rest' {
+                $watch = Join-Path $LabDir 'upgrade-watch'
+                if (-not (Test-Path -LiteralPath $watch)) { $null = New-Item -ItemType Directory -Path $watch -Force }
+                $settingsPath = Join-Path $StateDir 'settings.json'
+                # Parameters that the previous script and the new one both have.
+                $set = Invoke-AdminScript 'Set-Settings.ps1' @('-Profile', 'balanced', '-ShieldMode', 'enforce', '-ScanIntervalSeconds', '4', '-WatchFolder', $watch, '-LeaveRunning', '-ConfirmChange') 600
+                if ($set.ExitCode -ne 0) { throw ('the previous Set-Settings.ps1 exited ' + $set.ExitCode + ': ' + (Get-Tail $set)) }
+                $null = Wait-OrThrow 'the previous service to report balanced/enforce' 180 {
+                    $now = Get-Status
+                    $now.profile -eq 'balanced' -and $now.shield.mode -eq 'enforce'
+                } 1000
+                $wholeFile = ([IO.File]::ReadAllText((Join-Path $Root 'admin\Set-Settings.ps1')) -notmatch 'RunningPrograms')
+                $changed = Invoke-Fleet '-Action Settings -Profile strict -ShieldMode enforce -ConfirmChange' 600 -FromBundle
+                if ($changed.ExitCode -ne 0) { throw ('the new Fleet.ps1 -Action Settings exited ' + $changed.ExitCode + ': ' + (Get-Tail $changed.Run)) }
+                if ($changed.Rows.Count -ne 1) { throw ('the new Fleet.ps1 returned ' + $changed.Rows.Count + ' rows: ' + (Get-Tail $changed.Run 200)) }
+                $said = [string]$changed.Rows[0].Health
+                if ($said -ne 'changed' -and $said -ne 'written, not in force yet') { throw ('the Settings row says ' + $said + ': ' + $changed.Rows[0].Issue) }
+                $stored = Read-JsonFile $settingsPath
+                $folders = @($stored.watchFolders | Where-Object { $_ })
+                if ([string]$stored.profile -ne 'strict' -or [string]$stored.shieldMode -ne 'enforce' -or [string]$stored.scanIntervalSeconds -ne '4' -or
+                    $stored.stopRunning -ne $false -or ($folders -join '|') -ne $watch) {
+                    throw ('settings.json now holds ' + $stored.profile + '/' + $stored.shieldMode + '/' + $stored.scanIntervalSeconds + ' stopRunning=' + $stored.stopRunning + ' folders=' + ($folders -join '|'))
+                }
+                $null = Wait-OrThrow 'the previous service to report strict/enforce' 180 {
+                    $now = Get-Status
+                    $now.profile -eq 'strict' -and $now.shield.mode -eq 'enforce'
+                } 1000
+                $ctx.UpgradeWatch = $watch
+                'installed script writes the whole file=' + $wholeFile + ', row=' + $said + ', now strict/enforce with interval 4, the watch folder and stopping off all kept'
+            }
+        }
+
+        if (-not $previousInstalled -or -not $ctx.UpgradeWatch) {
+            Skip-Check 'upgrade from the previous release keeps settings, quarantine, the allowlist and the journal' 'the previous release was not installed and set'
+        } else {
+            Invoke-Check 'upgrade from the previous release keeps settings, quarantine, the allowlist and the journal' {
+                $settingsPath = Join-Path $StateDir 'settings.json'
+                $watch = [string]$ctx.UpgradeWatch
+                $tag = [Guid]::NewGuid().ToString('N').Substring(0, 6)
+
+                # Under the previous release: one file is held, and one is restored, which writes the allowlist.
+                $heldSample = Join-Path $MyDownloads ('upgrade-held-' + $tag + '.pdf.exe')
+                $heldText = New-InertSample $heldSample 'held before the upgrade'
+                $null = Wait-OrThrow 'the previous release to take the first sample' 120 { -not (Test-Path -LiteralPath $heldSample) } 200
+                $allowSample = Join-Path $watch ('upgrade-allowed-' + $tag + '.pdf.exe')
+                $allowText = New-InertSample $allowSample 'restored before the upgrade'
+                $null = Wait-OrThrow 'the previous release to take the second sample' 120 { -not (Test-Path -LiteralPath $allowSample) } 200
+                $allowReceipt = Find-Receipt $allowSample
+                if ($null -eq $allowReceipt) { throw 'the previous release wrote no receipt for the second sample' }
+                $restored = Invoke-Cli @('quarantine', 'restore', '--id', [string]$allowReceipt.id)
+                if ($restored.ExitCode -ne 0) { throw ('restore under the previous release exited ' + $restored.ExitCode + ': ' + (Get-Tail $restored)) }
+                if (-not (Test-Path -LiteralPath $allowSample)) { throw 'restore under the previous release did not return the file' }
+                $heldReceipt = Find-Receipt $heldSample
+                if ($null -eq $heldReceipt -or [string]$heldReceipt.state -ne 'held') { throw 'the previous release holds no receipt for the first sample' }
+                $heldId = [string]$heldReceipt.id
+                $before = Read-JsonFile $settingsPath
+
+                $removed = Invoke-AdminScript 'Remove.ps1' @('-ConfirmChange') 900
+                if ($removed.ExitCode -ne 0) { throw ('the previous Remove.ps1 exited ' + $removed.ExitCode + ': ' + (Get-Tail $removed)) }
+                if ($null -eq (Wait-Until { $null -eq (Get-BarraService) } 120 1000)) { throw 'the previous service is still registered' }
+                if (-not (Test-Path -LiteralPath $settingsPath -PathType Leaf)) { throw 'the previous Remove.ps1 did not keep settings.json' }
+                $clock = [Diagnostics.Stopwatch]::StartNew()
+                $installed = Invoke-AdminScript 'Install.ps1' @('-ConfirmChange') 1800 -FromBundle
+                $seconds = [int]$clock.Elapsed.TotalSeconds
+                if ($installed.ExitCode -ne 0) { throw ('the new Install.ps1 exited ' + $installed.ExitCode + ' over the kept folder: ' + (Get-Tail $installed)) }
+                $null = Wait-OrThrow 'status online' 240 { (Get-Status).health -eq 'online' } 1000
+                $null = Wait-OrThrow 'the shield to report its mode' 60 { (Get-Status).shield.mode -ne 'starting' } 500
+                $status = Get-Status
+                if ([string]$status.version -eq [string]$ctx.PreviousVersion) { throw ('the service still reports version ' + $status.version) }
+
+                # Settings: read by the new service, and not rewritten by the installer.
+                $reused = Wait-Until {
+                    $now = Get-Status
+                    $now.profile -eq 'strict' -and $now.shield.mode -eq 'enforce'
+                } 180 1000
+                if ($null -eq $reused) {
+                    $now = Get-Status
+                    throw ('the new service runs ' + $now.profile + '/' + $now.shield.mode + ' issue=' + $now.issue + ', but the kept settings were strict/enforce')
+                }
+                $after = Read-JsonFile $settingsPath
+                $folders = @($after.watchFolders | Where-Object { $_ })
+                if ([string]$after.profile -ne [string]$before.profile -or [string]$after.shieldMode -ne [string]$before.shieldMode -or
+                    [string]$after.scanIntervalSeconds -ne [string]$before.scanIntervalSeconds -or $after.stopRunning -ne $false -or ($folders -join '|') -ne $watch) {
+                    throw ('settings.json after the upgrade holds ' + $after.profile + '/' + $after.shieldMode + '/' + $after.scanIntervalSeconds + ' stopRunning=' + $after.stopRunning + ' folders=' + ($folders -join '|'))
+                }
+
+                # Quarantine: the receipt the previous release wrote is read, and its file is still held.
+                $receipts = @(Get-CliObject @('quarantine', 'list'))
+                $stillHeld = @($receipts | Where-Object { [string]$_.id -eq $heldId -and [string]$_.state -eq 'held' })
+                if ($stillHeld.Count -ne 1) { throw ('the file held before the upgrade is not listed as held: ' + $receipts.Count + ' receipts read') }
+                $heldCount = @($receipts | Where-Object { [string]$_.state -eq 'held' }).Count
+                if ($null -eq (Wait-Until { [int](Get-Shield).held -eq $heldCount } 90 1000)) { throw ('the shield counts ' + (Get-Shield).held + ' held, the receipts say ' + $heldCount) }
+
+                # Allowlist: the restored file is written again, so the new shield looks at it and must leave it.
+                $inspected = Get-Inspected
+                [IO.File]::WriteAllText($allowSample, $allowText, $Utf8)
+                $seen = Wait-Observation $inspected 1
+                if (-not (Test-Path -LiteralPath $allowSample)) { throw 'the new shield took a file that was restored before the upgrade' }
+
+                # The kept watch folder is protected by the new service.
+                $newSample = Join-Path $watch ('upgrade-new-' + $tag + '.pdf.exe')
+                $null = New-InertSample $newSample 'after the upgrade'
+                $gone = Wait-OrThrow 'the new shield to take a sample in the kept watch folder' 120 { -not (Test-Path -LiteralPath $newSample) } 200
+
+                # Journal and receipt from before: readable, and the held file comes back as it was.
+                if ($null -eq (Find-JournalEntry $heldSample 'quarantine')) { throw 'the journal no longer shows the quarantine from before the upgrade' }
+                $back = Invoke-Cli @('quarantine', 'restore', '--id', $heldId)
+                if ($back.ExitCode -ne 0) { throw ('restoring the file held before the upgrade exited ' + $back.ExitCode + ': ' + (Get-Tail $back)) }
+                if (-not (Test-Path -LiteralPath $heldSample) -or [IO.File]::ReadAllText($heldSample) -cne $heldText) { throw 'the file held before the upgrade did not come back with its content' }
+                foreach ($leftover in @($heldSample, $allowSample)) { Remove-Item -LiteralPath $leftover -Force -ErrorAction SilentlyContinue }
+                'version ' + $ctx.PreviousVersion + ' -> ' + $status.version + ' in ' + $seconds + ' s; strict/enforce, interval, watch folder and stopping off kept; held file still held and restored intact; ' +
+                    'allowlisted file left alone (inspected +' + $seen.Delta + '); new sample in the kept folder gone_after_s=' + (Format-Seconds $gone) + '; journal entry from before readable'
+            }
+        }
     }
 
     Invoke-Check 'final cleanup leaves nothing installed' {
