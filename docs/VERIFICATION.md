@@ -131,6 +131,19 @@ The repository owner installed the 5.0.0 release on the development laptop on 29
 
 This is weak evidence and is recorded as that. It is 5.0.0, not 5.1.0. It is the developer's workstation, where test samples are created every day, so it says little about false positives in ordinary use. It is in audit, so nothing was quarantined. The journal, which only an administrator can read, was not read. Nobody watched the installation. What it does show is that the 5.0.0 service ran on real hardware across seven starts in four days without a failure in the event logs.
 
+**The same laptop, upgraded to 5.1.0 by its owner.** On 4 December 2026 the owner upgraded that installation himself, in his own elevated PowerShell. By his account he ran the installed `admin\Remove.ps1 -ConfirmChange` and then the line `irm https://github.com/ob3mor/0xBARRA/releases/latest/download/setup.ps1 | iex`, and typed YES at its prompt. Nobody watched him do it and the installer's output was not kept. What was read from the computer afterwards, again without administrator rights and without changing anything, is in `docs/evidence/5.1.0/physical-laptop-upgrade-observed.txt`:
+
+| Observation | Result |
+| --- | --- |
+| While the installer was still running | The service was not registered, the program files were still those of 5.0.0, and a setup folder had appeared in ProgramData a minute before |
+| Service | Event 7045 in the System log: the service was installed. Running, automatic, LocalSystem |
+| Version | `0xBARRA status` answered `5.1.0`, `online`. The installed CLI carries version `5.1.0+91f4266...`, the commit the release file was built from |
+| Settings | Basic and audit, as before the upgrade |
+| Tray agent | Started by itself in the signed-in user's session two seconds after the service was installed |
+| Left behind | No setup folder in ProgramData, and no error naming 0xBARRA in the Application log |
+
+This is an observation of a real upgrade on real hardware, not a test: one computer, the developer's own, in audit, with nobody else at the keyboard. That the line was typed as `irm ... | iex` and answered with YES is the owner's statement. It was not seen, and the SHA-256 line the installer prints was not captured.
+
 ### Before the release build
 
 These runs were made on the fixes before the version number was changed to 5.1.0. They are kept as they were recorded, and they are not the runs of the release file.
@@ -435,7 +448,7 @@ Found by reading the 4.0.0 code.
 | Item | Status |
 | --- | --- |
 | Windows Server 2019, Windows 10 version 1809, and Windows 10 Pro and Home. The code and scripts accept build 17763 and later. What the acceptance ran: Windows 11 Pro 26200, Server 2022 with Desktop Experience, and Windows 10 Enterprise 19045. Windows Server 2025 was used in the domain lab only, which is not the acceptance | NOT RUN |
-| A physical computer under test. The owner's laptop, with 5.0.0 in audit, was looked at and not tested: "A physical computer, observed" | NOT RUN |
+| A physical computer under test. The owner's laptop was looked at with 5.0.0 on it, and again after he upgraded it to 5.1.0 himself. Neither is a test: "A physical computer, observed" | NOT RUN |
 | An MDM-managed computer, a Windows 10 or Windows 11 client joined to a domain, and a domain whose own Group Policy sets what `Harden.ps1` sets. A member server, a domain controller and `-AllowManaged` were run in the domain lab, as SYSTEM | NOT RUN |
 | The tray agent in the session of a standard user who signs in at the console, several users signed in at once, and Do Not Disturb. It was observed in one administrator's session on each guest. What a standard user is shown was checked through the dashboard, started as that user, not through their own tray icon | NOT RUN |
 | A person using the interactive dashboard and the tray menu (Open dashboard, Pause, Exit) on the installed product. Keys were scripted, and the notification was photographed | NOT RUN |
@@ -448,7 +461,7 @@ Found by reading the 4.0.0 code.
 | Defender ASR rules actually blocking a behaviour. Their configured action was read back, and events 1121 and 1122 were not triggered | NOT RUN |
 | More than two user profiles, and an Entra ID account | NOT RUN |
 | Days of normal use: false positives on a user's real downloads, and Audit events on a working desktop. The four days on the owner's laptop say little about this, for the reasons given there | NOT RUN |
-| The one-line installer downloading from GitHub. The guests have no network. What ran is `setup.ps1` handed the release executable offline in each guest, its 404 message on the workstation while the repository was private, and its download code against a local server (section 4). In the domain lab the script was fetched from GitHub and run with `-ConfirmChange`, and it downloaded the release executable and installed it. The literal line `irm ... \| iex`, with a person reading the prompt and typing YES, has not been run | NOT RUN |
+| The one-line installer downloading from GitHub. The guests have no network. What ran is `setup.ps1` handed the release executable offline in each guest, its 404 message on the workstation while the repository was private, and its download code against a local server (section 4). In the domain lab the script was fetched from GitHub and run with `-ConfirmChange`, and it downloaded the release executable and installed it. The literal line `irm ... \| iex`, with a person reading the prompt and typing YES, has not been run where it could be watched: the owner says that is how he upgraded his laptop to 5.1.0, and only the result was seen | NOT RUN |
 | Code signing and release provenance. Builds are unsigned, and the hash `setup.ps1` checks comes from the same release as the executable | NOT RUN |
 | CI on anything installed. The workflow has passed since 3 December 2026, and it runs the unit tests and the development console on a build machine. It installs nothing and changes no policy | NOT RUN |
 | From the changes after 5.0.0, on an installed service: the order in which waiting files are taken under a flood, and the new double-click types (`.msc`, `.diagcab` and the others) apart from a deceptive web page. They have unit tests only. The others were run in the domain lab | NOT RUN |

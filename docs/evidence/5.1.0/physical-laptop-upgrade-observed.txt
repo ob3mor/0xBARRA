@@ -1,0 +1,17 @@
+0xBARRA 5.1.0 on a physical computer: an upgrade done by the repository owner, observed afterwards. 2026-12-04, local time (UTC+2).
+This is NOT the acceptance and NOT a test run. Nobody but the owner was at the keyboard. What is below was read from the computer without administrator rights and without changing anything: 0xBARRA status, the folders' dates, the process list and the Windows event logs.
+Computer: a laptop, not a virtual machine, not joined to a domain. Windows 11 Pro build 26300. It is the development workstation.
+By the owner's account, not observed: in an elevated PowerShell he ran the installed admin\Remove.ps1 -ConfirmChange and then the one line "irm https://github.com/ob3mor/0xBARRA/releases/latest/download/setup.ps1 | iex", and typed YES at its prompt.
+
+INFO | before, 2026-12-03 evening | 0xBARRA 5.0.0 | online | basic | shield audit | Windows service. Service Running, Auto. Installed 2026-11-29.
+INFO | 02:59 | the state folder was last written: the time of the removal. Remove.ps1 without -RemoveData keeps it.
+INFO | 03:00:04 | a folder 0xBARRA-setup-* appeared in ProgramData: the installer had started.
+INFO | 03:00:56, first look, the installer still running | program files still 5.0.0 (written 2026-11-29), service not registered, status "No current response from the local service", no tray agent, one setup folder.
+INFO | 03:01:21 | System log, Service Control Manager, event 7045: the service "0xBARRA File Shield Service" was installed.
+INFO | 03:01:23 | the tray agent 0xBARRA-notify started in the signed-in user's session.
+INFO | 03:01:30 | 0xBARRA 5.1.0 | online | basic | shield starting. Service Running, Auto, LocalSystem. CLI file version 5.1.0+91f4266c175b8c6fdca826315aa2d48c1afa13b4. No setup folder left in ProgramData.
+INFO | about 03:02 | 0xBARRA 5.1.0 | online | basic | shield audit | Windows service. roots=20, no issue.
+INFO | kept across the upgrade | the profile Basic and the shield mode audit, which is what the computer had before.
+INFO | errors | the Application log has no error naming 0xBARRA in the hour around the upgrade.
+
+Not shown by this: the installer's own output and the SHA-256 line it prints were not captured, so that the download was checked rests on the installer's design and on the installed version, not on a line read here. The quarantine and the journal were not read, because only an administrator can read them. The shield is in audit, so nothing was quarantined.
